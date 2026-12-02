@@ -65,3 +65,57 @@ test('look: the hall on the PC tier, the rack, and a throw in flight', async ({ 
   await page.screenshot({ path: `${SHOTS}/look-impact.png` });
   await p;
 });
+
+// ---- two players on one lane (the lane server on :3998 is started by playwright.config.js) ----
+async function player(browser, query) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const errors = await boot(page, query);
+  await page.waitForFunction(() => window.__ctx.netMode !== undefined);
+  return { page, context, errors };
+}
+const laneQ = () => `&lane=${2 + Math.floor(Math.random() * 7)}`;     // a fresh lane per test run
+
+test('sync: a throw on one headset is seen, pin for pin, on the other', async ({ browser }) => {
+  test.setTimeout(420_000);   // two software-GL pages at once are slow
+  const q = laneQ();
+  const A = await player(browser, `${q}&name=A`), B = await player(browser, `${q}&name=B`);
+  expect(await A.page.evaluate(() => window.__ctx.netMode)).toBe('online');
+  const r = await A.page.evaluate(() => window.__ctx.throwPower(0.8, 'heavy-small', 0));
+  expect(r.kind).toBe('throw');
+  await B.page.waitForFunction(() => window.__ctx.remoteLast, null, { timeout: 60_000 });
+  const got = await B.page.evaluate(() => ({ last: window.__ctx.remoteLast, applied: window.__ctx.remoteApplied }));
+  expect(got.last.pinsDown).toEqual(r.pinsDown);
+  const final = await A.page.evaluate(() => window.__ctx.lastFinal);
+  got.applied.forEach((p, k) => {
+    const i = 7 + k * 7;
+    expect(Math.hypot(p[0] - final[i], p[1] - final[i + 1], p[2] - final[i + 2])).toBeLessThan(0.01);
+  });
+  await B.page.screenshot({ path: `${SHOTS}/sync-B.png` });
+  expect([...A.errors, ...B.errors]).toEqual([]);
+  await A.context.close(); await B.context.close();
+});
+
+test('avatar: the other player is drawn from their head pose, on the waiting spot', async ({ browser }) => {
+  const q = laneQ();
+  const A = await player(browser, `${q}&name=A`), B = await player(browser, `${q}&name=B`);
+  const aId = await A.page.evaluate(() => window.__ctx.net.id);
+  const aHead = await A.page.evaluate(() => window.__ctx.engine.headPosition().toArray());
+  await B.page.waitForFunction(id => { const h = window.__ctx.avatars.headOf(id); return h && h.length() > 0.5; }, aId, { timeout: 30_000 });
+  await B.page.waitForTimeout(800);
+  const { seen, off } = await B.page.evaluate(id => ({ seen: window.__ctx.avatars.headOf(id).toArray(), off: window.__ctx.avatars.offsetOf(id).toArray() }), aId);
+  // A's head, moved to the waiting spot (everyone stands on the same spot in their own world)
+  expect(off[0]).toBeLessThan(-0.5);
+  expect(Math.hypot(seen[0] - (aHead[0] + off[0]), seen[1] - (aHead[1] + off[1]), seen[2] - (aHead[2] + off[2]))).toBeLessThan(0.1);
+  expect([...A.errors, ...B.errors]).toEqual([]);
+  await A.context.close(); await B.context.close();
+});
+
+test('offline: no server → solo within 5 s, and throwing still works', async ({ page }) => {
+  const errors = await boot(page, '&server=http://localhost:1');
+  expect(await page.evaluate(() => window.__ctx.netMode)).toBe('solo');
+  expect(await page.evaluate(() => window.__ctx.netMs)).toBeLessThan(5000);
+  const r = await page.evaluate(() => window.__ctx.throwPower(0.8, 'heavy-small', 0));
+  expect(r.pinsDown.length).toBeGreaterThanOrEqual(6);
+  expect(errors.filter(e => !/ERR_CONNECTION_REFUSED|WebSocket/.test(e))).toEqual([]);
+});

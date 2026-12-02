@@ -43,7 +43,7 @@ export function startServer({ port = Number(process.env.PORT) || 3000 } = {}) {
   io.on('connection', socket => {
     const id = randomUUID();
     const poseOk = limiter(20), frameOk = limiter(40);
-    let laneNo = null;
+    let laneNo = null, ball = null;
 
     socket.on(EV.JOIN, safe((data, cb) => {
       cb = reply(cb);
@@ -65,6 +65,7 @@ export function startServer({ port = Number(process.env.PORT) || 3000 } = {}) {
       cb = reply(cb);
       if (laneNo === null || !data || !validThrowId(data.throwId) || !BALL_IDS.has(data.ball)) return cb({ ok: false });
       if (!lanes.tryStartThrow(laneNo, id, data.throwId)) return cb({ ok: false });
+      ball = data.ball;
       cb({ ok: true });
       socket.to(room(laneNo)).emit(EV.T_START, { id, throwId: data.throwId, ball: data.ball });
     }));
@@ -72,7 +73,7 @@ export function startServer({ port = Number(process.env.PORT) || 3000 } = {}) {
     socket.on(EV.T_FRAME, safe(data => {
       if (laneNo === null || !data || !frameOk() || !validFrame(data.s) || !Number.isFinite(data.t)) return;
       if (!lanes.isThrowing(laneNo, id, data.throwId)) return;
-      socket.to(room(laneNo)).emit(EV.T_FRAME, { id, throwId: data.throwId, t: data.t, s: data.s });
+      socket.to(room(laneNo)).emit(EV.T_FRAME, { id, throwId: data.throwId, ball, t: data.t, s: data.s });   // ball: for anyone who joined mid-throw
     }));
 
     socket.on(EV.T_END, safe(data => {
@@ -81,7 +82,7 @@ export function startServer({ port = Number(process.env.PORT) || 3000 } = {}) {
       const num = v => (Number.isFinite(v) ? v : null);
       const gates = { release: num(data.gates?.release), atPins: num(data.gates?.atPins) };
       if (!lanes.endThrow(laneNo, id, data.throwId)) return;
-      socket.to(room(laneNo)).emit(EV.T_END, { id, throwId: data.throwId, s: data.s, pinsDown, gates });
+      socket.to(room(laneNo)).emit(EV.T_END, { id, throwId: data.throwId, ball, s: data.s, pinsDown, gates });
     }));
 
     socket.on('disconnect', safe(() => {

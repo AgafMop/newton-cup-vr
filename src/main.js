@@ -14,6 +14,13 @@ import { createBowlSound } from './fx/bowlSound.js';
 import { loadRapier, createLaneSim } from './sim/laneSim.js';
 import { createThrowController } from './play/throwController.js';
 import { LINES } from './game/script.js';
+import { serverUrl } from './net/config.js';
+import { connectLane } from './net/client.js';
+import { createLaneLink } from './net/laneLink.js';
+import { createAvatars } from './world/avatars.js';
+
+const NAMES = ['כוכב', 'ברק', 'טיל', 'שביט', 'נוגה', 'אורה', 'זיק', 'סער'];
+const COLORS = ['#ff3fa4', '#2ff3e0', '#ffb43a', '#8a5cff', '#5cff8a', '#ff6a2a'];
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
@@ -38,6 +45,14 @@ function addHands() {
 }
 
 async function boot() {
+  // connect first, so the handshake isn't starved by the heavy scene build
+  const laneNo = Math.min(8, Math.max(1, Number(params.get('lane')) || 1));
+  const name = (params.get('name') || `${NAMES[Math.floor(Math.random() * NAMES.length)]} ${10 + Math.floor(Math.random() * 90)}`).slice(0, 20);
+  const color = COLORS[Math.floor(Math.random() * COLORS.length)];
+  let lateNet = null, pendingLate = null;
+  const netT0 = performance.now();
+  const netP = connectLane({ url: serverUrl(params), lane: laneNo, name, color, onLate: n => (lateNet ? lateNet(n) : (pendingLate = n)) });
+  netP.then(() => { ctx.netMs = Math.round(performance.now() - netT0); });   // how long until online / solo was decided
   ctx.standing = placeStanding(engine, { x: 0, z: 1.0 });
   ctx.hall = buildHall(engine);
   ctx.lane = buildLane(engine, ui, { speed: AUTO ? 3 : 1 });
@@ -55,6 +70,13 @@ async function boot() {
   ctx.rackHome = id => ctx.lane.isHome(id);
   ctx.sim = { get launched() { return ctx.throws.launched; }, lane: ctx.laneSim };
   ctx.throws.onResult(r => { ctx.lastResult = r; });
+
+  // the lane room on the server (or solo): the connection was started first thing in boot()
+  const net = await netP;
+  ctx.avatars = createAvatars(engine, ui);
+  const attach = n => { ctx.net = n; ctx.netMode = 'online'; ctx.link = createLaneLink(ctx, n, ctx.avatars); };
+  ctx.netMode = 'solo';
+  if (net) attach(net); else if (pendingLate) attach(pendingLate); else lateNet = attach;
 
   if (!TEST && params.get('quality') !== 'quest') ctx.pc = enablePcQuality(engine, null, { hold: params.has('pcstay'), showFps: params.has('fps') });
 
