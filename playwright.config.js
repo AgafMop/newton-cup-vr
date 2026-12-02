@@ -13,6 +13,6 @@ export default defineConfig({
   },
   webServer: [
     { command: 'npx http-server -p 8080 -c-1 -s .', port: 8080, reuseExistingServer: true, timeout: 60_000 },
-    { command: 'node server/index.js', port: 3998, env: { PORT: '3998' }, reuseExistingServer: true, timeout: 60_000 },   // the lane server for ?test
+    { command: 'node server/index.js', port: 3998, env: { PORT: '3998', HOST_KEY: 'test-teacher-key' }, reuseExistingServer: true, timeout: 60_000 },   // the lane server for ?test
   ],
 });

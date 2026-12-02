@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { Server } from 'socket.io';
 import { createLanes } from './lanes.js';
 import { createGames } from './games.js';
-import { timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual, createHash, randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { EV, validPose, validFrame, validJoin, validThrowId, validPid } from '../src/net/protocol.js';
@@ -38,8 +38,15 @@ function keyMatches(given, key) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export function startServer({ port = Number(process.env.PORT) || 3000, hostKey = process.env.HOST_KEY || 'party', delays } = {}) {
-  if (process.env.RENDER && hostKey.length < 12) throw new Error('HOST_KEY must be at least 12 characters on a public server');
+/** The public player id is derived from the client's secret, so knowing someone's id doesn't let you become them. */
+const publicId = secret => 'p' + createHash('sha256').update(secret).digest('hex').slice(0, 15);
+
+export function startServer({ port = Number(process.env.PORT) || 3000, hostKey = process.env.HOST_KEY, delays } = {}) {
+  if (!hostKey) {                       // no default key: make one up and print it (local runs)
+    hostKey = randomBytes(9).toString('base64url');
+    console.log(`teacher key (no HOST_KEY set): ${hostKey}`);
+  }
+  if (hostKey.length < 12 && process.env.RENDER) throw new Error('HOST_KEY must be at least 12 characters on a public server');
   const origins = [
     ...(process.env.CLIENT_ORIGIN || '').split(',').map(s => s.trim()).filter(Boolean),
     'http://localhost:8080', 'http://localhost:8081',
@@ -68,14 +75,14 @@ export function startServer({ port = Number(process.env.PORT) || 3000, hostKey =
   io.on('connection', socket => {
     let id = randomUUID();
     const poseOk = limiter(20), frameOk = limiter(40), actOk = limiter(12);
-    let isHost = false;
+    let isHost = false, hostFails = 0;
     let laneNo = null, ball = null;
 
     socket.on(EV.JOIN, safe((data, cb) => {
       cb = reply(cb);
       if (laneNo !== null || !validJoin(data)) return cb({ ok: false, reason: 'invalid' });
       // keep the player's id across reconnects (refresh, headset sleep) unless it's in use right now
-      if (validPid(data.pid) && !online.has(data.pid)) id = data.pid;
+      if (validPid(data.pid) && !online.has(publicId(data.pid))) id = publicId(data.pid);
       const r = lanes.join(data.lane, { id, name: data.name.trim(), color: data.color });
       if (!r.ok) return cb(r);
       online.add(id);
@@ -103,7 +110,10 @@ export function startServer({ port = Number(process.env.PORT) || 3000, hostKey =
     // the teacher
     socket.on(EV.HOST_HELLO, safe((key, cb) => {
       cb = reply(cb);
-      if (!keyMatches(key, hostKey)) return cb({ ok: false });
+      if (!keyMatches(key, hostKey)) {
+        if (++hostFails >= 5) setTimeout(() => socket.disconnect(true), 0);   // no guessing
+        return cb({ ok: false });
+      }
       isHost = true; socket.join('hosts');
       cb({ ok: true, lanes: games.snapshot() });
     }));

@@ -70,18 +70,27 @@ test('the teacher: wrong key refused; next and eyes reach every lane', async () 
   a.close(); b.close(); t.close();
 });
 
-test('the same player id after a reconnect is the same player', async () => {
+test('a reconnect with the same secret is the same player; the public id is not the secret and cannot be replayed', async () => {
   const a = client();
-  const ja = await join(a, 6, 'A', 'pid-abcdef-1');
-  assert.equal(ja.id, 'pid-abcdef-1');
+  const ja = await join(a, 6, 'A', 'secret-abcdef-1');
+  assert.notEqual(ja.id, 'secret-abcdef-1');
   a.close();
   await wait(100);
-  const a2 = client(), box = latest(a2);
-  const j2 = await join(a2, 6, 'A', 'pid-abcdef-1');
-  assert.equal(j2.id, 'pid-abcdef-1');
+  const a2 = client();
+  const j2 = await join(a2, 6, 'A', 'secret-abcdef-1');
+  assert.equal(j2.id, ja.id);
   assert.equal(j2.game.players.filter(p => !p.bot).length, 1);
-  assert.equal(j2.game.players.find(p => p.id === 'pid-abcdef-1').connected, true);
-  a2.close();
+  assert.equal(j2.game.players.find(p => p.id === ja.id).connected, true);
+  const thief = client();
+  const jt = await join(thief, 6, 'T', ja.id.replace(/[^A-Za-z0-9-]/g, '').padEnd(6, 'x'));
+  assert.notEqual(jt.id, ja.id);
+  a2.close(); thief.close();
+});
+
+test('the teacher key: five wrong tries and the socket is dropped', async () => {
+  const t = client();
+  for (let i = 0; i < 5; i++) assert.equal((await ack(t, EV.HOST_HELLO, 'wrong')).ok, false);
+  await until(() => !t.connected);
 });
 
 test('the teacher page is served', async () => {
