@@ -39,19 +39,44 @@ test('game actions are stamped with the sender; teacher-only actions are refused
   a.close();
 });
 
-test('the lane host may act for a bot (its throw), and `as` a human is ignored', async () => {
+test('one path for throws: the relay start/end is the game turn; the host throws for a bot; `as` a human is ignored', async () => {
   const a = client(), box = latest(a);
   const ja = await join(a, 3, 'A');
   await ack(a, EV.GAME_ACT, { type: 'ready' });
   await until(() => box.state?.stage === 'warmup');
-  await ack(a, EV.GAME_ACT, { type: 'throwStart' });
-  await ack(a, EV.GAME_ACT, { type: 'throwResult', pinsDown: [1, 2, 3], ball: 'heavy-small', gates: {} });
+  assert.equal((await ack(a, EV.GAME_ACT, { type: 'throwStart' })).ok, false, 'throws go through the relay only');
+  assert.equal((await ack(a, EV.T_START, { throwId: 'w1', ball: 'heavy-small' })).ok, true);
+  await until(() => box.state.warmup.phase === 'rolling');
+  a.emit(EV.T_END, { throwId: 'w1', s: new Array(77).fill(0), pinsDown: [1, 2, 3, 3], gates: { release: 6 } });
   await until(() => box.state.warmup.phase === 'bet' && box.state.warmup.turn !== ja.id);
+  assert.equal(box.state.players.find(p => p.id === ja.id).score, 3, 'pins deduplicated');
   const bot = box.state.warmup.turn;
-  assert.ok(box.state.players.find(p => p.id === bot).bot);
-  assert.equal((await ack(a, EV.GAME_ACT, { type: 'throwStart', as: 'not-a-bot' })).ok, false);
-  assert.equal((await ack(a, EV.GAME_ACT, { type: 'throwStart', as: bot })).ok, true);
+  assert.equal((await ack(a, EV.T_START, { throwId: 'w2', ball: 'light-small', as: 'not-a-bot' })).ok, false);
+  assert.equal((await ack(a, EV.T_START, { throwId: 'w3', ball: 'light-small', as: bot })).ok, true);
+  a.emit(EV.T_END, { throwId: 'w3', s: new Array(77).fill(0), pinsDown: [1], gates: {} });
+  await until(() => box.state.players.find(p => p.id === bot).score === 1);
   a.close();
+});
+
+test('watchdog: a throw that stops streaming is cancelled and the lane is free again', async () => {
+  const a = client(), b = client();
+  await join(a, 7, 'A'); await join(b, 7, 'B');
+  assert.equal((await ack(a, EV.T_START, { throwId: 'z1', ball: 'heavy-big' })).ok, true);
+  const cancel = new Promise(r => b.once(EV.T_CANCEL, r));
+  const got = await cancel;
+  assert.equal(got.throwId, 'z1');
+  assert.equal((await ack(b, EV.T_START, { throwId: 'z2', ball: 'heavy-big' })).ok, true);
+  a.close(); b.close();
+});
+
+test('a client can take back a throw whose yes came too late', async () => {
+  const a = client(), b = client();
+  await join(a, 8, 'A'); await join(b, 8, 'B');
+  await ack(a, EV.T_START, { throwId: 'c1', ball: 'heavy-big' });
+  const cancel = new Promise(r => b.once(EV.T_CANCEL, r));
+  a.emit(EV.T_CANCEL, { throwId: 'c1' });
+  assert.equal((await cancel).throwId, 'c1');
+  a.close(); b.close();
 });
 
 test('the teacher: wrong key refused; next and eyes reach every lane', async () => {

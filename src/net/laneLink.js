@@ -1,6 +1,6 @@
 // Glue between this headset's lane and the lane room on the server:
 //   my throws → ask the server first, then stream frames (30/s) and the final result;
-//   their throws → shown from the stream, the thrower's final frame is the truth;
+//   their throws → shown from the stream through the throw controller (the one owner of lane resets);
 //   poses → head + hands 15 times a second, other players drawn as avatars.
 import * as THREE from 'three';
 import { EV } from './protocol.js';
@@ -9,18 +9,19 @@ import { createRemoteThrow } from './remoteThrow.js';
 const FRAME_MS = 1000 / 30, POSE_MS = 1000 / 15;
 
 export function createLaneLink(ctx, net, avatars) {
-  const { engine, input, lane, throws, radar, sound, laneSim } = ctx;
+  const { engine, input, throws } = ctx;
   let mine = null;                  // { throwId, lastSent }
-  let remote = null;                // { id, throwId, ball, rt, L0, t0 }
-  let resetTimer = null;
+  let remote = null;                // { throwId, ball, rt, L0, t0 }
 
   // ---- my throws ----
-  throws.hooks.beforeLaunch = async ({ ballId }) => {
+  throws.hooks.beforeLaunch = async ({ ballId, as }) => {
     if (remote) return false;
     const throwId = Math.random().toString(36).slice(2, 12);
-    const ok = await net.startThrow(throwId, ballId);
-    mine = ok ? { throwId, lastSent: -1e9 } : null;
-    return ok;
+    const r = await net.startThrow(throwId, ballId, as);
+    if (r === 'timeout') { net.cancelThrow(throwId); return false; }   // a late "yes" must not lock the lane
+    if (r !== true) return false;
+    mine = { throwId, lastSent: -1e9 };
+    return true;
   };
   throws.hooks.onFrame = (s, t) => {
     if (!mine) return;
@@ -32,52 +33,41 @@ export function createLaneLink(ctx, net, avatars) {
   throws.hooks.onEnd = (res, s) => {
     if (!mine) return;
     ctx.lastFinal = Array.from(s);
-    net.endThrow({ throwId: mine.throwId, s, pinsDown: res.pinsDown, gates: res.gates });
+    net.endThrow({ throwId: mine.throwId, s, pinsDown: res.pinsDown, gates: res.gates, kind: res.kind });
     mine = null;
   };
 
   // ---- their throws ----
   function beginRemote(d) {
-    clearTimeout(resetTimer);
-    remote = { id: d.id, throwId: d.throwId, ball: d.ball, rt: createRemoteThrow({ delayMs: 100 }), L0: null, t0: 0 };
-    lane.setActive(d.ball);
-    radar.clear();
+    if (remote?.throwId === d.throwId) return;
+    remote = { throwId: d.throwId, ball: d.ball, rt: createRemoteThrow({ delayMs: 100 }), L0: null, t0: 0 };
+    throws.remoteBegin(d.ball);
   }
   net.on(EV.T_START, d => beginRemote(d));
   net.on(EV.T_FRAME, d => {
-    if (!remote || remote.throwId !== d.throwId) beginRemote(d);          // joined mid-throw
+    beginRemote(d);                                              // joined mid-throw: start from this frame
     if (remote.L0 === null) { remote.L0 = performance.now(); remote.t0 = d.t; }
     remote.rt.push(d.t, d.s);
   });
   net.on(EV.T_END, d => {
-    if (!remote || remote.throwId !== d.throwId) beginRemote(d);
+    beginRemote(d);
     remote.rt.finish(d.s);
-    lane.applyState(remote.rt.sample(0), remote.ball);
-    ctx.remoteApplied = lane.pins.map(p => p.mesh.position.toArray());
+    throws.remoteEnd({ state: remote.rt.sample(0), pinsDown: d.pinsDown, gates: d.gates, kind: d.kind });
+    ctx.remoteApplied = ctx.lane.pins.map(p => p.mesh.position.toArray());
     ctx.remoteLast = d;
-    radar.show({ ...d.gates, pinsDown: d.pinsDown, kind: 'throw', ballId: d.ball });
-    sound.crash(Math.max(1, d.pinsDown.length));
-    if (d.pinsDown.length === 10) sound.strike();
-    const ball = remote.ball;
     remote = null;
-    resetTimer = setTimeout(async () => {
-      await Promise.all([lane.resetPins(), lane.returnBall(ball)]);
-      laneSim.reset(); lane.applyState(laneSim.state(), null);
-    }, ctx.auto ? 600 : 4000);
   });
-  net.on(EV.T_CANCEL, async d => {
+  net.on(EV.T_CANCEL, d => {
     ctx.remoteCancelled = (ctx.remoteCancelled || 0) + 1;
-    if (remote && remote.throwId === d.throwId) {
-      const ball = remote.ball; remote.rt.cancel(); remote = null;
-      await Promise.all([lane.resetPins(), lane.returnBall(ball)]);
-      laneSim.reset(); lane.applyState(laneSim.state(), null);
-    }
+    if (mine && mine.throwId === d.throwId) { mine = null; throws.cancelFlight(); return; }   // the server dropped my throw
+    if (remote && remote.throwId === d.throwId) { remote = null; throws.remoteCancel(); }
   });
+  // after a reconnect we may have missed the end of a throw: don't stay frozen
+  net.on('joined', res => { if (remote) { remote = null; throws.remoteCancel(); } avatars.setPeers(res.peers, net.id); });
 
   // ---- poses and avatars ----
   avatars.setPeers(net.peers, net.id);
   net.on(EV.PEERS, list => avatars.setPeers(list, net.id));
-  net.on('joined', res => avatars.setPeers(res.peers, net.id));
   net.on(EV.PEER_POSE, d => avatars.set(d.id, d.pose));
 
   const P = new THREE.Vector3(), Q = new THREE.Quaternion(), off = new THREE.Vector3();
@@ -86,9 +76,9 @@ export function createLaneLink(ctx, net, avatars) {
   let lastPose = 0;
   engine.onFrame(() => {
     const now = performance.now();
-    if (remote && remote.L0 !== null) {
+    if (remote && remote.L0 !== null && !remote.rt.finished) {
       const s = remote.rt.sample(now - remote.L0 + remote.t0);
-      if (s) lane.applyState(s, remote.ball);
+      if (s) throws.remoteFrame(s);
     }
     if (now - lastPose < POSE_MS) return;
     lastPose = now;

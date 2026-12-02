@@ -17,17 +17,21 @@ const DEFAULT_LINE = 0.06;           // the pocket, just right of the head pin
 export function createThrowController(ctx) {
   const { engine, input, ui, lane, sim, radar, sound } = ctx;
   const tween = makeTween(engine, ctx.auto ? 3 : 1);
-  const hooks = { beforeLaunch: async () => true, onFrame: () => {}, onEnd: () => {}, onCancel: () => {} };
+  // hooks: the session decides whose turn it is (canThrow), the network asks the server (beforeLaunch) and streams
+  const hooks = { canThrow: () => true, beforeLaunch: async () => true, onFrame: () => {}, onEnd: () => {} };
   const resultFns = new Set();
-  let held = null, flight = null, resetting = false, launchCount = 0, saidHeavy = false;
+  let held = null, flight = null, resetting = false, launching = false, launchCount = 0, saidHeavy = false;
+  let remote = null;                 // { ball, last } while another player's throw is shown on this lane
+  let resetTimer = null, resetBall = null;
   const aimState = { x: DEFAULT_LINE, deg: 0 };
   const say = (id, ms = 3200) => ui.subtitles.show('pinbot', LINES[id].text, ms);
-  const busy = () => !!flight || resetting;
+  const busy = () => !!flight || resetting || launching || !!remote;
 
   // ---------------- swing (XR grip) ----------------
   const V = new THREE.Vector3(), Q = new THREE.Quaternion(), Qprev = new THREE.Quaternion(), Qd = new THREE.Quaternion();
   function startSwing(id, holder, pointer) {
     if (busy() || held) return false;
+    if (!hooks.canThrow(id)) { say('wait'); return false; }
     const b = lane.balls[id];
     held = {
       id, mode: 'swing', holder, pointer,
@@ -70,6 +74,7 @@ export function createThrowController(ctx) {
   async function releaseSwing({ ballVel, handSpeed } = {}) {
     const h = held; if (!h || h.mode !== 'swing') return null;
     held = null;
+    if (busy()) { await lane.returnBall(h.id); return { kind: 'busy', ballId: h.id }; }
     const spec = SPEC[h.id];
     const bv = ballVel ?? h.ballTr.velocity();
     const hv = h.handTr.velocity();
@@ -81,6 +86,11 @@ export function createThrowController(ctx) {
       return { kind: 'drop', ballId: h.id };
     }
     const v = releaseVelocity(bv, hs, spec.mass);
+    if (Math.hypot(v.x, v.z) < 1.0) {           // the hand had stopped: it would roll a few cm. A let-go, not a throw.
+      say('drop');
+      await lane.returnBall(h.id);
+      return { kind: 'drop', ballId: h.id };
+    }
     if (c.kind === 'lofted') v.y = Math.max(0, bv.y);
     const pos = { x: THREE.MathUtils.clamp(h.s.p.x, -(HALF - spec.radius), HALF - spec.radius), y: Math.max(spec.radius, h.s.p.y), z: Math.min(h.s.p.z, 0.6) };
     const spin = spinFromAngular(h.ang, v);
@@ -108,6 +118,7 @@ export function createThrowController(ctx) {
 
   async function selectPower(id) {
     if (busy() || held) return false;
+    if (!hooks.canThrow(id)) { say('wait'); return false; }
     held = { id, mode: 'power', ready: false };
     sound.click();
     const b = lane.balls[id];
@@ -120,16 +131,18 @@ export function createThrowController(ctx) {
     lane.aim(aimState.x, THREE.MathUtils.degToRad(aimState.deg), true);
     return true;
   }
-  function startCharge() { if (held?.mode === 'power' && held.ready && !charge) charge = { t: 0 }; }
+  function startCharge(src = null) { if (held?.mode === 'power' && held.ready && !charge && !busy()) charge = { t: 0, src }; }
   const powerAt = t => 0.5 - 0.5 * Math.cos(2 * Math.PI * 0.8 * t);
-  async function releaseCharge() {
-    if (!charge) return null;
+  async function releaseCharge(src = null) {
+    if (!charge || (charge.src && src && charge.src !== src)) return null;     // only the hand that charged ends it
     const p = powerAt(charge.t); charge = null;
     return throwPowerNow(p);
   }
   async function throwPowerNow(power) {
     const h = held; if (!h || h.mode !== 'power') return null;
     held = null; meter.mesh.visible = false; lane.aim(0, 0, false);
+    if (busy()) { await lane.returnBall(h.id); return { kind: 'busy', ballId: h.id }; }
+    launching = true;
     const spec = SPEC[h.id], b = lane.balls[h.id];
     const pos = new THREE.Vector3(aimState.x, spec.radius + 0.002, 0.2);
     const from = b.mesh.position.clone();
@@ -160,8 +173,9 @@ export function createThrowController(ctx) {
   addEventListener('keyup', e => { if (e.code === 'Space' && !engine.isXR()) releaseCharge(); });
   // XR trigger while a power ball is ready: hold to charge, release to throw; the right stick aims
   for (const p of input.pointers) {
-    p.ctrl.addEventListener('selectstart', () => startCharge());
-    p.ctrl.addEventListener('selectend', () => releaseCharge());
+    p.ctrl.addEventListener('selectstart', () => startCharge(p));
+    p.ctrl.addEventListener('selectend', () => releaseCharge(p));
+    p.ctrl.addEventListener('disconnected', () => { if (held?.pointer === p || charge?.src === p) cancelHold(); });
   }
   let stickLatch = 0;
   function xrStick(dt) {
@@ -187,8 +201,10 @@ export function createThrowController(ctx) {
   // ---------------- flight ----------------
   async function launch(id, pos, vel, spin, kind) {
     const spec = SPEC[id];
+    launching = true;
     const ok = await hooks.beforeLaunch({ ballId: id });
-    if (!ok) {
+    if (!ok || flight || remote) {
+      launching = false;
       say('busy');
       await lane.returnBall(id);
       return { kind: 'refused', ballId: id };
@@ -200,6 +216,7 @@ export function createThrowController(ctx) {
     launchCount++;
     return new Promise(resolve => {
       flight = { id, kind, resolve, t: 0, landed: pos.y <= spec.radius + 0.02, crashed: false };
+      launching = false;
     });
   }
 
@@ -223,17 +240,73 @@ export function createThrowController(ctx) {
     if (res.pinsDown.length === 10 && res.kind === 'throw') { sound.strike(); say('strike', 2000); }
     for (const fn of resultFns) fn(res);
     f.resolve(res);
-    setTimeout(() => resetLane(res.ballId), ctx.auto ? 600 : RESET_AFTER_MS);
+    scheduleReset(res.ballId);
   }
 
-  async function resetLane(ballId) {
-    await Promise.all([lane.resetPins(), lane.returnBall(ballId)]);
-    sim.reset();
-    lane.applyState(sim.state(), null);
-    resetting = false;
+  // ---------------- one owner for lane resets (local and remote throws) ----------------
+  function scheduleReset(ballId) {
+    resetting = true; resetBall = ballId;
+    clearTimeout(resetTimer);
+    resetTimer = setTimeout(() => { resetTimer = null; resetLane(); }, ctx.auto ? 600 : RESET_AFTER_MS);
+  }
+  let resetP = null;
+  function resetLane() {
+    if (resetP) return resetP;
+    const ballId = resetBall; resetBall = null;
+    resetP = (async () => {
+      await Promise.all([lane.resetPins(), ballId ? lane.returnBall(ballId) : null]);
+      sim.reset();
+      lane.applyState(sim.state(), null);
+      resetting = false; resetP = null;
+    })();
+    return resetP;
+  }
+  /** Finish a pending reset right now (a new throw is coming). */
+  async function flushReset() {
+    if (resetTimer) { clearTimeout(resetTimer); resetTimer = null; return resetLane(); }
+    if (resetP) return resetP;
+    return null;
+  }
+
+  function cancelHold() {
+    const h = held; held = null; charge = null;
+    meter.mesh.visible = false; lane.aim(0, 0, false);
+    if (h) lane.returnBall(h.id);
+  }
+  engine.renderer.xr.addEventListener('sessionend', () => cancelHold());
+
+  // ---------------- another player's throw, shown on this lane ----------------
+  async function remoteBegin(ballId) {
+    if (remote?.ball === ballId) return;
+    await flushReset();
+    if (held?.id === ballId) cancelHold();          // that ball is going down the lane: let go of it
+    remote = { ball: ballId, last: performance.now() };
+    lane.setActive(ballId);
+    radar.clear();
+  }
+  function remoteFrame(s) {
+    if (!remote) return;
+    remote.last = performance.now();
+    lane.applyState(s, remote.ball);
+  }
+  function remoteEnd({ state, pinsDown, gates, kind = 'throw' }) {
+    if (!remote) return;
+    const ball = remote.ball; remote = null;
+    if (state) lane.applyState(state, ball);
+    radar.show({ ...(gates || {}), pinsDown, kind, ballId: ball });
+    sound.crash(Math.max(1, pinsDown.length));
+    if (pinsDown.length === 10 && kind === 'throw') sound.strike();
+    scheduleReset(ball);
+  }
+  function remoteCancel() {
+    if (!remote) return null;
+    const ball = remote.ball; remote = null;
+    resetting = true; resetBall = ball;
+    return resetLane();
   }
 
   engine.onFrame(dt => {
+    if (remote && performance.now() - remote.last > 3000) remoteCancel();     // the stream died: don't stay frozen
     if (held?.mode === 'swing') updateSwing(dt);
     if (charge) { charge.t += dt; meter.redraw(powerAt(charge.t)); }
     xrStick(dt);
@@ -245,12 +318,15 @@ export function createThrowController(ctx) {
     onResult(fn) { resultFns.add(fn); return () => resultFns.delete(fn); },
     get busy() { return busy(); },
     get launched() { return launchCount > 0; },
-    /** Remote cancel / disconnect: drop the current flight and reset (used by the network layer). */
+    remoteBegin, remoteFrame, remoteEnd, remoteCancel, cancelHold, flushReset,
+    get remote() { return remote?.ball ?? null; },
+    /** The server cancelled my throw (watchdog / lost turn): drop the flight and reset. */
     async cancelFlight() {
       if (!flight) return;
-      const id = flight.id; flight.resolve({ kind: 'cancelled', ballId: id }); flight = null; resetting = true;
+      const id = flight.id; flight.resolve({ kind: 'cancelled', ballId: id }); flight = null;
       sound.roll(0);
-      await resetLane(id);
+      resetting = true; resetBall = id;
+      await resetLane();
     },
     /** Tests: a power throw straight away. */
     async throwPower(power, ballId, aimDeg = 0) {

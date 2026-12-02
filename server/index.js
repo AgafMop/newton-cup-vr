@@ -65,6 +65,23 @@ export function startServer({ port = Number(process.env.PORT) || 3000, hostKey =
     if (hostTimer) return;
     hostTimer = setTimeout(() => { hostTimer = null; io.to('hosts').emit(EV.HOST_STATE, games.snapshot()); }, 250);
   };
+  // one throw at a time per lane: who, which id, and (warm-up/tournament) the game turn it belongs to
+  const throwsNow = new Map();     // lane -> { socketId, throwId, ball, as, turnBased, started, last }
+  const TURN_STAGES = new Set(['warmup', 'tournament']);
+  function cancelThrow(n, reason) {
+    const t = throwsNow.get(n); if (!t) return;
+    throwsNow.delete(n);
+    lanes.endThrow(n, t.socketId, t.throwId);
+    if (t.turnBased) games.internal(n, { type: 'throwCancel', by: t.as || t.socketId });
+    io.to(room(n)).emit(EV.T_CANCEL, { id: t.socketId, throwId: t.throwId, reason });
+  }
+  // watchdog: a throw that stops streaming (headset asleep, crash) frees the lane after 3 s; nothing lasts over 20 s
+  const watchdog = setInterval(() => {
+    const now = Date.now();
+    for (const [n, t] of throwsNow) {
+      if ((now - t.last > 3000 && now - t.started > 3000) || now - t.started > 20000) cancelThrow(n, 'stalled');
+    }
+  }, 1000);
   const games = createGames({
     delays,
     onChange: (n, state) => { io.to(room(n)).emit(EV.GAME_STATE, { state, host: games.hostOf(n) }); pushHosts(); },
@@ -132,7 +149,14 @@ export function startServer({ port = Number(process.env.PORT) || 3000, hostKey =
     socket.on(EV.T_START, safe((data, cb) => {
       cb = reply(cb);
       if (laneNo === null || !data || !validThrowId(data.throwId) || !BALL_IDS.has(data.ball)) return cb({ ok: false });
+      if (lanes.throwerOf(laneNo)) return cb({ ok: false });
+      const turnBased = TURN_STAGES.has(games.lane(laneNo).game.state.stage);
+      const as = typeof data.as === 'string' ? data.as : undefined;
+      // in a turn-based stage the throw must be the game's turn (a bot's turn only through the lane host)
+      if (turnBased && !games.throwStart(laneNo, id, as).ok) return cb({ ok: false });
       if (!lanes.tryStartThrow(laneNo, id, data.throwId)) return cb({ ok: false });
+      const by = turnBased ? games.lane(laneNo).game.state[games.lane(laneNo).game.state.stage]?.turn : id;
+      throwsNow.set(laneNo, { socketId: id, throwId: data.throwId, ball: data.ball, as: turnBased ? by : undefined, turnBased, started: Date.now(), last: Date.now() });
       ball = data.ball;
       cb({ ok: true });
       socket.to(room(laneNo)).emit(EV.T_START, { id, throwId: data.throwId, ball: data.ball });
@@ -141,24 +165,37 @@ export function startServer({ port = Number(process.env.PORT) || 3000, hostKey =
     socket.on(EV.T_FRAME, safe(data => {
       if (laneNo === null || !data || !frameOk() || !validFrame(data.s) || !Number.isFinite(data.t)) return;
       if (!lanes.isThrowing(laneNo, id, data.throwId)) return;
+      const t = throwsNow.get(laneNo); if (t) t.last = Date.now();
       socket.to(room(laneNo)).emit(EV.T_FRAME, { id, throwId: data.throwId, ball, t: data.t, s: data.s });   // ball: for anyone who joined mid-throw
     }));
 
     socket.on(EV.T_END, safe(data => {
       if (laneNo === null || !data || !validFrame(data.s)) return;
-      const pinsDown = Array.isArray(data.pinsDown) ? data.pinsDown.filter(n => Number.isInteger(n) && n >= 1 && n <= 10).slice(0, 10) : [];
+      const pinsDown = Array.isArray(data.pinsDown) ? [...new Set(data.pinsDown.filter(n => Number.isInteger(n) && n >= 1 && n <= 10))] : [];
+      const kind = ['throw', 'lofted'].includes(data.kind) ? data.kind : 'throw';
       const num = v => (Number.isFinite(v) ? v : null);
       const gates = { release: num(data.gates?.release), atPins: num(data.gates?.atPins) };
       if (!lanes.endThrow(laneNo, id, data.throwId)) return;
-      socket.to(room(laneNo)).emit(EV.T_END, { id, throwId: data.throwId, ball, s: data.s, pinsDown, gates });
+      const t = throwsNow.get(laneNo); throwsNow.delete(laneNo);
+      socket.to(room(laneNo)).emit(EV.T_END, { id, throwId: data.throwId, ball, s: data.s, pinsDown, gates, kind });
+      // the game scores the throw (a lofted throw doesn't count: the turn is played again)
+      if (t?.turnBased) games.internal(laneNo, kind === 'throw'
+        ? { type: 'throwResult', by: t.as, pinsDown, gates, ball }
+        : { type: 'throwCancel', by: t.as });
+    }));
+
+    // the thrower gives up on a throw (its "yes" came too late)
+    socket.on(EV.T_CANCEL, safe(data => {
+      const t = laneNo !== null && throwsNow.get(laneNo);
+      if (t && t.socketId === id && data?.throwId === t.throwId) cancelThrow(laneNo, 'client');
     }));
 
     socket.on('disconnect', safe(() => {
-      const { lane, cancelledThrow } = lanes.leave(id);
+      if (laneNo !== null && throwsNow.get(laneNo)?.socketId === id) cancelThrow(laneNo, 'left');
+      const { lane } = lanes.leave(id);
       if (lane === null) return;
       online.delete(id);
       games.leave(lane, id);
-      if (cancelledThrow) io.to(room(lane)).emit(EV.T_CANCEL, { id, throwId: cancelledThrow });
       io.to(room(lane)).emit(EV.PEERS, publicPeers(lane));
     }));
   });
@@ -166,7 +203,7 @@ export function startServer({ port = Number(process.env.PORT) || 3000, hostKey =
   return new Promise(resolve => {
     http.listen(port, () => {
       const actual = http.address().port;
-      resolve({ port: actual, close: () => new Promise(r => { games.destroy(); clearTimeout(hostTimer); io.close(); http.close(() => r()); }) });
+      resolve({ port: actual, close: () => new Promise(r => { clearInterval(watchdog); games.destroy(); clearTimeout(hostTimer); io.close(); http.close(() => r()); }) });
     });
   });
 }

@@ -2,7 +2,8 @@
 import { createLaneGame } from '../src/game/laneGame.js';
 import { createDriver } from '../src/game/driver.js';
 
-export const PLAYER_ACTIONS = new Set(['ready', 'bet', 'throwStart', 'throwResult', 'throwCancel', 'hypothesis', 'fairTest',
+// throwStart / throwResult / throwCancel are NOT here: throws reach the game only through the relay (one path)
+export const PLAYER_ACTIONS = new Set(['ready', 'bet', 'hypothesis', 'fairTest',
   'machineRun', 'strike', 'keep', 'conclude', 'surfaceRun', 'predict', 'lab3Result', 'pick', 'duelStart', 'duelResult', 'sentence']);
 const BOT_NAMES = ['רובו-1', 'רובו-2'];
 const BOT_COLORS = ['#9aa7c7', '#c7b59a'];
@@ -53,6 +54,14 @@ export function createGames({ onChange = () => {}, delays } = {}) {
       const { as, host, ...rest } = action;
       return L.driver.act({ ...rest, by, host: isHost });
     },
+    /** A relay throw start in a turn-based stage: the sender's own turn, or a bot's turn if the sender hosts the lane. */
+    throwStart(n, id, as) {
+      const L = lane(n);
+      const by = as && hostOf(n) === id && L.game.state.players.some(p => p.id === as && p.bot) ? as : id;
+      return L.driver.act({ type: 'throwStart', by });
+    },
+    /** Server-side actions (relay events → the game), not from a client. */
+    internal(n, action) { return lane(n).driver.act(action); },
     teacher(cmd, arg) {
       for (const L of lanes.values()) {
         if (cmd === 'next') L.driver.act({ type: 'next' });
