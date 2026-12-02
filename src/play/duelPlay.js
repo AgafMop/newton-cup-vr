@@ -123,11 +123,15 @@ export function createDuelPlay(ctx, session) {
     say('זרוק!', 1200);
     const mine = pair.includes(session.me);
     partnerRelease = null;
-    if (!mine || ctx.auto) {
-      // a bot pair (or the self-play test): the first duelist's ball is thrown here, the partner's follows
-      const who = mine ? session.me : pair[0];
-      setTimeout(() => throws.throwPower(0.6 + Math.random() * 0.35, d.picks[who] || 'heavy-small', -1.2, mine ? undefined : who), ctx.auto ? 200 : 900);
-    }
+    const who = mine ? session.me : pair[0];
+    // throw for a bot pair (or in the self-play test) at once; for a human who hasn't thrown after 15 s, roll it for
+    // them so the class never waits. A lane still resetting from the last duel → try again shortly.
+    const auto = async () => {
+      if (!go || session.state.stage !== 'duel' || session.state.duel.idx !== d.idx) return;
+      const r = await throws.throwPower(0.6 + Math.random() * 0.35, d.picks[who] || 'heavy-small', -1.2, mine ? undefined : who);
+      if (r?.kind === 'busy' || r?.kind === 'refused') setTimeout(auto, 700);
+    };
+    setTimeout(auto, !mine || ctx.auto ? (ctx.auto ? 200 : 900) : 15000);
   }
 
   return {

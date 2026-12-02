@@ -3,7 +3,7 @@
 
 export const STAGE_NAMES = {
   lobby: 'כניסה לאולם', warmup: 'חימום: היד מרגישה', lab1: 'מעבדה 1: אותה דחיפה', lab2: 'מעבדה 2: מה מאט את הכדור?',
-  lab3: 'מעבדה 3: מי דוחף את מי?', tournament: 'טורניר: קלפי אתגר', duel: 'דו־קרב', summary: 'סיכום',
+  lab3: 'מעבדה 3: מי דוחף את מי?', tournament: 'טורניר: קלפי אתגר', duel: 'דו-קרב', summary: 'סיכום',
 };
 
 export const TEACHER_TIPS = {
@@ -54,9 +54,9 @@ export function taskCard(state, me) {
       if (st.phase === 'conclude') return card('מסקנה', 'איזה כדור שומר על הכיוון?', 'אותו כוח, מסה שונה.');
       return card('סיימנו את מעבדה 3', '—', 'הכוחות שווים. הקל משנה תנועה יותר.');
     case 'duel': {
-      if (!st || st.phase === 'done') return card('הדו־קרב נגמר', '—', 'כל הכבוד!');
+      if (!st || st.phase === 'done') return card('הדו-קרב נגמר', '—', 'כל הכבוד!');
       const pair = st.pairs[st.idx] || [];
-      if (pair.includes(me)) return st.phase === 'pick' ? card('בחרו כדור לדו־קרב', 'לחצו על כדור במדף', 'שניכם זורקים יחד לאותם פינים.')
+      if (pair.includes(me)) return st.phase === 'pick' ? card('בחרו כדור לדו-קרב', 'לחצו על כדור במדף', 'שניכם זורקים יחד לאותם פינים.')
         : card('זורקים יחד!', 'חכו ל"זרוק!" וזרקו', 'מי שמפיל יותר פינים מנצח.');
       return card('מהמרים מי ינצח', 'בחרו את המנצח', 'כבד? מהיר? מדויק?');
     }

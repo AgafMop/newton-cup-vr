@@ -368,7 +368,7 @@ function duel(ctx, session) {
       const me = session.me, pair = d.pairs[d.idx] || [];
       const name = id => session.player(id)?.name || '';
       ctx.duel?.update(st);
-      if (d.phase === 'done') return s.set('done', () => note(ctx, 'duelDone', ['הדו־קרב נגמר!', 'עוברים לסיכום']));
+      if (d.phase === 'done') return s.set('done', () => note(ctx, 'duelDone', ['הדו-קרב נגמר!', 'עוברים לסיכום']));
       if (d.phase === 'result') {
         const r = d.results[d.results.length - 1];
         return s.set(`r:${d.idx}`, () => note(ctx, 'duelResult', [r.winner === 'tie' ? 'תיקו!' : `${name(r.winner)} ניצח/ה!`, `${name(r.pair[0])}: ${num(r.pinsA)} · ${name(r.pair[1])}: ${num(r.pinsB)}${r.collided ? ' · הכדורים התנגשו!' : ''}`]));
@@ -376,7 +376,7 @@ function duel(ctx, session) {
       if (pair.includes(me)) {
         if (d.phase === 'pick' && !d.picks[me]) {
           return s.set(`pick:${d.idx}`, () => ask(ctx, {
-            title: `דו־קרב נגד ${name(pair.find(x => x !== me))}! בחרו כדור`,
+            title: `דו-קרב נגד ${name(pair.find(x => x !== me))}! בחרו כדור`,
             rows: [{ id: 'ball', options: BALLS.map(b => ({ id: b.id, label: BALL_NAME[b.id] })), perRow: 2 }],
             submit: 'זה הכדור שלי', onSubmit: ([ball]) => session.act({ type: 'pick', ball }),
           }, ['heavy-small']));
@@ -390,7 +390,7 @@ function duel(ctx, session) {
           submit: 'הימור!', onSubmit: ([winner, conf]) => session.act({ type: 'bet', winner, conf }),
         }, [pair[0], 'guess']));
       }
-      return s.set(`watch:${d.idx}`, () => note(ctx, 'duelWatch', [`${name(pair[0])} נגד ${name(pair[1])}`, 'צופים בדו־קרב']));
+      return s.set(`watch:${d.idx}`, () => note(ctx, 'duelWatch', [`${name(pair[0])} נגד ${name(pair[1])}`, 'צופים בדו-קרב']));
     },
     dispose() { s.dispose(); ctx.duel?.reset?.(); },
   };
