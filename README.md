@@ -11,7 +11,7 @@ npm start                                        # the lane server on :3000 (pri
 npm run serve                                    # the game on http://localhost:8080
 ```
 - Students: `http://localhost:8080/?lane=1` (add `&name=דנה` to skip the random name). `?solo` plays alone with two bots, no server.
-- Teacher: `http://localhost:3000/host/?key=<the printed key>` — next stage for the whole class, "eyes on me", the class graph.
+- Teacher: `http://localhost:3000/host/#key=<the printed key>` — next stage for the whole class, "eyes on me", the class graph.
 - The headset needs HTTPS: publish the client on GitHub Pages and the server on Render (`render.yaml`, set `HOST_KEY` ≥ 12
   characters and `CLIENT_ORIGIN` = the Pages origin), then put the Render URL in `src/net/config.js` (`SERVER_URL`).
 

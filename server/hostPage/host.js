@@ -14,7 +14,9 @@ function login(key) {
   });
 }
 $('loginForm').addEventListener('submit', e => { e.preventDefault(); login($('key').value); });
-const urlKey = new URLSearchParams(location.search).get('key');
+// a one-click link may carry the key in the #fragment (never sent to a server, never logged); it is cleared at once
+const urlKey = new URLSearchParams(location.hash.slice(1)).get('key');
+if (urlKey) history.replaceState(null, '', location.pathname);
 let stored = null; try { stored = sessionStorage.getItem('nc.hostKey'); } catch { /* */ }
 socket.on('connect', () => { const k = urlKey || stored; if (k) login(k); });
 socket.on('host:state', l => { lanes = l; render(); });
