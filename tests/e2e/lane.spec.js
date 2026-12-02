@@ -159,7 +159,7 @@ test('teacher: the teacher screen moves a lane to the next stage and shows "eyes
   T.on('pageerror', e => terr.push(String(e)));
   await T.goto('http://localhost:3998/host/#key=test-teacher-key');
   await expect(T.locator('#controls')).toBeVisible({ timeout: 30_000 });
-  await expect(T.locator('.lane')).toHaveCount(1, { timeout: 30_000 });
+  await expect(T.locator('.lane').first()).toBeVisible({ timeout: 30_000 });   // other tests' lanes may be listed too
   await T.click('#next');
   await S.page.waitForFunction(() => window.__ctx.gameState?.stage === 'warmup', null, { timeout: 30_000 });
   await T.click('#eyes');
