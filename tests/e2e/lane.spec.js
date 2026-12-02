@@ -119,3 +119,31 @@ test('offline: no server → solo within 5 s, and throwing still works', async (
   expect(r.pinsDown.length).toBeGreaterThanOrEqual(6);
   expect(errors.filter(e => !/ERR_CONNECTION_REFUSED|WebSocket/.test(e))).toEqual([]);
 });
+
+// the whole game, solo with two bots, playing itself (?auto boards answer, my turns throw). Screenshots per stage.
+test('full game: solo self-play from the lobby to the summary', async ({ page }) => {
+  test.setTimeout(30 * 60_000);
+  const errors = await boot(page, '&solo&seed=7');
+  const seen = new Set();
+  const t0 = Date.now();
+  for (;;) {
+    const st = await page.evaluate(() => ({ stage: window.__ctx.gameState?.stage, done: !!window.__gameDone, eyes: window.__ctx.gameState?.eyes }));
+    if (st.stage && !seen.has(st.stage)) {
+      seen.add(st.stage);
+      await page.waitForTimeout(2500);
+      await page.screenshot({ path: `${SHOTS}/stage-${seen.size}-${st.stage}.png` });
+    }
+    if (st.stage === 'lobby') await page.evaluate(() => window.__ctx.session.act({ type: 'ready' }));
+    if (st.done) break;
+    if (Date.now() - t0 > 28 * 60_000) throw new Error(`stuck in ${st.stage}`);
+    await page.waitForTimeout(1500);
+  }
+  await page.waitForTimeout(2000);
+  await page.screenshot({ path: `${SHOTS}/stage-end.png` });
+  expect([...seen]).toEqual(['lobby', 'warmup', 'lab1', 'lab2', 'lab3', 'tournament', 'duel', 'summary']);
+  const me = await page.evaluate(() => window.__ctx.session.mine);
+  expect(me.score).toBeGreaterThan(100);
+  const text = await page.evaluate(() => window.__ctx.ui.textAudit.map(v => `${v.name}: «${v.text}» ${v.overflow ? 'overflow' : ''}${v.small ? ` small ${v.px}<${v.need}` : ''}`));
+  expect(text).toEqual([]);
+  expect(errors).toEqual([]);
+});

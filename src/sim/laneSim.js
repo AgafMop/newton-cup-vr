@@ -25,7 +25,7 @@ const TILT_DOWN = Math.cos(Math.PI / 4);
 const G_BALL = 0x0001, G_PIN = 0x0002, G_WORLD = 0x0004;
 const groups = (member, filter) => (member << 16) | filter;
 
-export function createLaneSim(R, { surface = 'oil', g = GRAVITY.earth } = {}) {
+export function createLaneSim(R, { surface = 'oil', g = GRAVITY.earth, pinMass = PIN.mass } = {}) {
   const world = new R.World({ x: 0, y: -g, z: 0 });
   world.timestep = STEP;
   const fixed = world.createRigidBody(R.RigidBodyDesc.fixed());
@@ -49,7 +49,7 @@ export function createLaneSim(R, { surface = 'oil', g = GRAVITY.earth } = {}) {
 
   // pins: compound body (belly + neck), 1.53 kg
   const volume = Math.PI * 0.055 ** 2 * 0.25 + Math.PI * 0.03 ** 2 * 0.13;
-  const pinDensity = PIN.mass / volume;
+  const pinDensity = pinMass / volume;
   const spots = pinSpots();
   const pins = spots.map(sp => {
     const body = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(sp.x, 0, sp.z)
@@ -62,13 +62,17 @@ export function createLaneSim(R, { surface = 'oil', g = GRAVITY.earth } = {}) {
     return { id: sp.id, body, home: sp };
   });
 
-  let ball = null, ballCol = null, ballSpec = null, spin = 0, inGutter = false;
-  let gates = { release: null, atPins: null }, lastZ = 0;
-  let acc = 0, t = 0, stillFor = 0, finished = false;
+  // balls[0] is the thrown ball (gates, velocity); a duel adds a second one with addBall()
+  let balls = [];
+  let gates = { release: null, atPins: null };
+  let acc = 0, t = 0, stillFor = 0, ballDoneFor = 0, finished = false, collided = false;
+  let owners = new Array(10).fill(null);           // which ball knocked each pin (first touch, chains follow)
   const out = new Float32Array(FRAME_LEN);
 
+  function removeBalls() { for (const b of balls) world.removeRigidBody(b.body); balls = []; }
+
   function reset() {
-    if (ball) { world.removeRigidBody(ball); ball = null; ballCol = null; }
+    removeBalls();
     for (const p of pins) {
       p.body.setTranslation({ x: p.home.x, y: 0, z: p.home.z }, true);
       p.body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
@@ -76,55 +80,83 @@ export function createLaneSim(R, { surface = 'oil', g = GRAVITY.earth } = {}) {
       p.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     }
     gates = { release: null, atPins: null };
-    inGutter = false; acc = 0; t = 0; stillFor = 0; finished = false;
+    acc = 0; t = 0; stillFor = 0; ballDoneFor = 0; finished = false; collided = false;
+    owners = new Array(10).fill(null);
   }
 
-  function launch({ ball: spec, pos, vel, spin: sp = 0 }) {
-    if (ball) world.removeRigidBody(ball);
-    ballSpec = spec; spin = sp;
-    ball = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y, pos.z)
+  function makeBall({ ball: spec, pos, vel, spin: sp = 0 }) {
+    const body = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y, pos.z)
       .setLinvel(vel.x, vel.y, vel.z).setCcdEnabled(true).setCanSleep(false));
     const vol = (4 / 3) * Math.PI * spec.radius ** 3;
-    ballCol = world.createCollider(R.ColliderDesc.ball(spec.radius).setDensity(spec.mass / vol)
+    const col = world.createCollider(R.ColliderDesc.ball(spec.radius).setDensity(spec.mass / vol)
       .setFriction(0.2).setFrictionCombineRule(R.CoefficientCombineRule.Min).setRestitution(0.1)
-      .setCollisionGroups(groups(G_BALL, G_PIN | G_WORLD)), ball);
-    lastZ = pos.z; t = 0; stillFor = 0; ballDoneFor = 0; finished = false; inGutter = false;
-    gates = { release: null, atPins: null };
+      .setCollisionGroups(groups(G_BALL, G_BALL | G_PIN | G_WORLD)), body);
+    return { body, col, spec, spin: sp, inGutter: false, lastZ: pos.z };
   }
+
+  function launch(opts) {
+    removeBalls();
+    balls.push(makeBall(opts));
+    t = 0; stillFor = 0; ballDoneFor = 0; finished = false; collided = false;
+    gates = { release: null, atPins: null };
+    owners = new Array(10).fill(null);
+  }
+  /** A second ball in the same throw (the duel). Returns its index. */
+  function addBall(opts) { balls.push(makeBall(opts)); return balls.length - 1; }
 
   const hspeed = v => Math.hypot(v.x, v.z);
 
   function modelStep() {
-    if (!ball) return;
-    const p = ball.translation(), v = ball.linvel(), r = ballSpec.radius;
-    // gates (speed read from the sim, as a real radar would)
-    if (gates.release === null && lastZ > GATE1 && p.z <= GATE1) gates.release = hspeed(v);
-    if (gates.atPins === null && lastZ > GATE2 && p.z <= GATE2) gates.atPins = hspeed(v);
-    lastZ = p.z;
-    // into the gutter: from now on it can't touch the pins
-    if (!inGutter && Math.abs(p.x) > HALF_W && p.z > DECK_END) {
-      inGutter = true;
-      ballCol.setCollisionGroups(groups(G_BALL, G_WORLD));
-    }
-    const onLane = !inGutter && p.z > MODEL_END && p.y <= r + 0.01 && Math.abs(p.x) <= HALF_W;
-    if (!onLane) return;
-    const s = hspeed(v);
-    if (s < 1e-3) { ball.setLinvel({ x: 0, y: v.y, z: 0 }, true); return; }
-    const ux = v.x / s, uz = v.z / s;
-    const dv = Math.min(s, laneDecel(surface, g) * STEP);     // friction slows, never reverses
-    const a = hookAccel(surface, spin, g) * STEP;             // spin + friction push sideways
-    // perpendicular to the motion, (−uz, ux): +x when rolling toward −z
-    const nvx = v.x - ux * dv - uz * a;
-    const nvz = v.z - uz * dv + ux * a;
-    ball.setLinvel({ x: nvx, y: v.y, z: nvz }, true);
-    ball.setAngvel({ x: nvz / r, y: 0, z: -nvx / r }, true);  // rolling, for the look
+    balls.forEach((b, i) => {
+      const p = b.body.translation(), v = b.body.linvel(), r = b.spec.radius;
+      if (i === 0) {     // gates (speed read from the sim, as a real radar would)
+        if (gates.release === null && b.lastZ > GATE1 && p.z <= GATE1) gates.release = hspeed(v);
+        if (gates.atPins === null && b.lastZ > GATE2 && p.z <= GATE2) gates.atPins = hspeed(v);
+      }
+      b.lastZ = p.z;
+      // into the gutter: from now on it can't touch the pins
+      if (!b.inGutter && Math.abs(p.x) > HALF_W && p.z > DECK_END) {
+        b.inGutter = true;
+        b.col.setCollisionGroups(groups(G_BALL, G_WORLD));
+      }
+      const onLane = !b.inGutter && p.z > MODEL_END && p.y <= r + 0.01 && Math.abs(p.x) <= HALF_W;
+      if (!onLane) return;
+      const s = hspeed(v);
+      if (s < 1e-3) { b.body.setLinvel({ x: 0, y: v.y, z: 0 }, true); return; }
+      const ux = v.x / s, uz = v.z / s;
+      const dv = Math.min(s, laneDecel(surface, g) * STEP);     // friction slows, never reverses
+      const a = hookAccel(surface, b.spin, g) * STEP;           // spin + friction push sideways
+      // perpendicular to the motion, (−uz, ux): +x when rolling toward −z
+      const nvx = v.x - ux * dv - uz * a;
+      const nvz = v.z - uz * dv + ux * a;
+      b.body.setLinvel({ x: nvx, y: v.y, z: nvz }, true);
+      b.body.setAngvel({ x: nvz / r, y: 0, z: -nvx / r }, true);  // rolling, for the look
+    });
   }
 
-  let ballDoneFor = 0;
+  // who knocked each pin: when a pin starts moving, the nearest ball (or an already-moving owned pin) gets it
+  function trackOwners() {
+    if (!balls.length) return;
+    if (balls.length > 1 && !collided) {
+      const a = balls[0], b = balls[1], pa = a.body.translation(), pb = b.body.translation();
+      if (Math.hypot(pa.x - pb.x, pa.y - pb.y, pa.z - pb.z) < a.spec.radius + b.spec.radius + 0.01) collided = true;
+    }
+    pins.forEach((q, k) => {
+      if (owners[k] !== null) return;
+      const v = q.body.linvel(); if (Math.hypot(v.x, v.y, v.z) < 0.15) return;
+      const p = q.body.translation();
+      let best = null, bd = 0.4;
+      balls.forEach((b, i) => { const bp = b.body.translation(); const d = Math.hypot(bp.x - p.x, bp.z - p.z) - b.spec.radius; if (d < bd) { bd = d; best = i; } });
+      if (best === null) pins.forEach((o, j) => { if (owners[j] === null || j === k) return; const op = o.body.translation(); const d = Math.hypot(op.x - p.x, op.z - p.z); if (d < bd + 0.1) { bd = d; best = owners[j]; } });
+      owners[k] = best ?? 0;
+    });
+  }
+
   function ballDone() {
-    if (!ball) return true;
-    const p = ball.translation(), v = ball.linvel();
-    return p.z < -19.5 || p.y < -0.3 || (hspeed(v) < 0.05 && Math.abs(v.y) < 0.05);
+    return balls.every(b => {
+      const p = b.body.translation(), v = b.body.linvel();
+      return p.z < -19.5 || p.y < -0.3 || (hspeed(v) < 0.05 && Math.abs(v.y) < 0.05);
+    });
   }
   function settled() {
     if (!ballDone()) return false;
@@ -143,7 +175,8 @@ export function createLaneSim(R, { surface = 'oil', g = GRAVITY.earth } = {}) {
       acc -= STEP;
       modelStep();
       world.step();
-      if (ball && !finished) {
+      if (balls.length && !finished) {
+        trackOwners();
         t += STEP;
         stillFor = settled() ? stillFor + STEP : 0;
         ballDoneFor = ballDone() ? ballDoneFor + STEP : 0;
@@ -158,7 +191,7 @@ export function createLaneSim(R, { surface = 'oil', g = GRAVITY.earth } = {}) {
       const p = b.translation(), q = b.rotation();
       out[i] = p.x; out[i + 1] = p.y; out[i + 2] = p.z; out[i + 3] = q.x; out[i + 4] = q.y; out[i + 5] = q.z; out[i + 6] = q.w;
     };
-    if (ball) put(0, ball); else { out.fill(0, 0, 7); out[1] = -10; out[6] = 1; }
+    if (balls[0]) put(0, balls[0].body); else { out.fill(0, 0, 7); out[1] = -10; out[6] = 1; }
     pins.forEach((q, k) => put(7 + k * 7, q.body));
     return out;
   }
@@ -171,10 +204,16 @@ export function createLaneSim(R, { surface = 'oil', g = GRAVITY.earth } = {}) {
   const pinsDown = () => pins.filter(isDown).map(q => q.id);
 
   return {
-    reset, launch, step, state, pinsDown,
+    reset, launch, addBall, step, state, pinsDown,
     gates: () => ({ ...gates }),
     done: () => finished,
-    ballVelocity: () => (ball ? { ...ball.linvel() } : { x: 0, y: 0, z: 0 }),
+    ballVelocity: (i = 0) => (balls[i] ? { ...balls[i].body.linvel() } : { x: 0, y: 0, z: 0 }),
+    /** Position + rotation of ball i (the duel's second ball). */
+    ballPose(i) { const b = balls[i]; if (!b) return null; return { p: b.body.translation(), q: b.body.rotation() }; },
+    /** Pins down per ball (duel scoring) and whether the balls touched. */
+    downBy: () => { const d = pinsDown(); return balls.map((_, i) => d.filter(id => owners[id - 1] === i).length); },
+    get collided() { return collided; },
+    free() { world.free(); },
     get surface() { return surface; },
   };
 }

@@ -101,3 +101,24 @@ test('spin hooks on a dry lane but not on ice', () => {
   const dry = Math.abs(driftAt16('dry'));
   assert.ok(dry >= 0.25 && dry < 0.527, `dry ${dry}`);
 });
+
+test('duel: two balls together; each pin is credited to the ball that knocked it; a collision is noticed', () => {
+  const sim = createLaneSim(R);
+  sim.reset();
+  sim.launch({ ball: HEAVY, pos: { x: -0.25, y: HEAVY.radius, z: -0.5 }, vel: { x: 0.25, y: 0, z: -7 } });
+  sim.addBall({ ball: LIGHT, pos: { x: 0.25, y: LIGHT.radius, z: -0.5 }, vel: { x: -0.25, y: 0, z: -7 } });
+  run(sim);
+  assert.ok(sim.done());
+  const by = sim.downBy();
+  assert.equal(by.length, 2);
+  assert.equal(by[0] + by[1], sim.pinsDown().length);
+  assert.equal(sim.collided, true);
+});
+
+test('heavy pins (×3) are harder to knock down', () => {
+  const light = roll({ x: 0.06 }); run(light);
+  const heavy = createLaneSim(R, { pinMass: 4.6 }); heavy.reset();
+  heavy.launch({ ball: HEAVY, pos: { x: 0.06, y: HEAVY.radius, z: -0.5 }, vel: { x: 0, y: 0, z: -7 } });
+  run(heavy);
+  assert.ok(heavy.pinsDown().length < light.pinsDown().length, `${heavy.pinsDown().length} vs ${light.pinsDown().length}`);
+});

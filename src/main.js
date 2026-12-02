@@ -18,6 +18,10 @@ import { serverUrl } from './net/config.js';
 import { connectLane } from './net/client.js';
 import { createLaneLink } from './net/laneLink.js';
 import { createAvatars } from './world/avatars.js';
+import { createSession } from './play/session.js';
+import { createHud } from './stages/hud.js';
+import { createStages } from './stages/presenters.js';
+import { createDuelPlay } from './play/duelPlay.js';
 
 const NAMES = ['כוכב', 'ברק', 'טיל', 'שביט', 'נוגה', 'אורה', 'זיק', 'סער'];
 const COLORS = ['#ff3fa4', '#2ff3e0', '#ffb43a', '#8a5cff', '#5cff8a', '#ff6a2a'];
@@ -61,8 +65,20 @@ async function boot() {
   ctx.laneSim.reset();
   ctx.radar = createRadar(ui, engine.scene);
   ctx.hall.bakeReflections(engine.renderer, ctx.lane.glossy);
-  ctx.throws = createThrowController({ ...ctx, sim: ctx.laneSim });
+  ctx.R = R;
+  ctx.sim = ctx.laneSim;                       // the controller keeps this sim (swappable per tournament card)
+  ctx.throws = createThrowController(ctx);
   addHands();
+  let cfgKey = 'oil|9.8|1.53', pendingCfg = null;
+  ctx.setLaneConfig = (cfg = {}) => {
+    const c = { surface: 'oil', g: 9.8, pinMass: 1.53, ...cfg };
+    const key = `${c.surface}|${c.g}|${c.pinMass}`;
+    if (key === cfgKey) { pendingCfg = null; return; }
+    const old = ctx.throws.sim, next = createLaneSim(R, c);
+    if (ctx.throws.setSim(next)) { cfgKey = key; pendingCfg = null; if (old !== ctx.laneSim) old.free?.(); }
+    else { next.free(); pendingCfg = cfg; }          // mid-throw: try again when it's over
+  };
+  ctx.throws.onResult(() => setTimeout(() => { if (pendingCfg) ctx.setLaneConfig(pendingCfg); }, 4500));
 
   // test hooks
   ctx.throwPower = (...a) => ctx.throws.throwPower(...a);
@@ -74,7 +90,14 @@ async function boot() {
   // the lane room on the server (or solo): the connection was started first thing in boot()
   const net = await netP;
   ctx.avatars = createAvatars(engine, ui);
-  const attach = n => { ctx.net = n; ctx.netMode = 'online'; ctx.link = createLaneLink(ctx, n, ctx.avatars); };
+  const attach = n => {
+    if (ctx.session) {          // the server woke up after the game began solo: keep playing; say how to join
+      ui.subtitles.show('pinbot', 'השרת התעורר! כדי לשחק עם הקבוצה, רעננו את הדף.', 6000);
+      return;
+    }
+    ctx.net = n; ctx.netMode = 'online'; ctx.link = createLaneLink(ctx, n, ctx.avatars);
+  };
+  ctx.player = { name, color };
   ctx.netMode = 'solo';
   if (net) attach(net); else if (pendingLate) attach(pendingLate); else lateNet = attach;
 
@@ -102,6 +125,15 @@ async function start(vr) {
   if (ctx.started) return;        // re-entering VR after the headset slept: never start twice
   ctx.started = true;
   ui.subtitles.show('pinbot', LINES.welcome.text, 4500);
+  // the game: online (the server's lane game) or solo (the same game here, with two bots)
+  if (!params.has('free')) {
+    ctx.session = createSession(ctx, { net: ctx.net || null, name: ctx.player.name, color: ctx.player.color, seed: Number(params.get('seed')) || (Date.now() % 100000) });
+    ctx.duel = createDuelPlay(ctx, ctx.session);
+    ctx.hud = createHud(ctx, ctx.session);
+    ctx.stages = createStages(ctx, ctx.session);
+    ctx.session.onChange(st => { ctx.gameState = st; if (st.stage === 'summary' && st.summary?.answers?.[ctx.session.me]) window.__gameDone = true; });
+    ctx.gameState = ctx.session.state;
+  }
   ctx.ready = true;
   if (TEST) setTimeout(() => {    // draw-call / triangle budget of the full view
     const { renderer, scene, camera } = engine;
