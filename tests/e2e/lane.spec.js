@@ -147,3 +147,27 @@ test('full game: solo self-play from the lobby to the summary', async ({ page })
   expect(text).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test('teacher: the teacher screen moves a lane to the next stage and shows "eyes on me" in the headset', async ({ browser }) => {
+  test.setTimeout(300_000);
+  const q = laneQ();
+  const S = await player(browser, `${q}&name=תלמידה`);
+  await S.page.waitForFunction(() => window.__ctx.gameState?.stage === 'lobby');
+  const tctx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+  const T = await tctx.newPage();
+  const terr = [];
+  T.on('pageerror', e => terr.push(String(e)));
+  await T.goto('http://localhost:3998/host/#key=test-teacher-key');
+  await expect(T.locator('#controls')).toBeVisible({ timeout: 30_000 });
+  await expect(T.locator('.lane')).toHaveCount(1, { timeout: 30_000 });
+  await T.click('#next');
+  await S.page.waitForFunction(() => window.__ctx.gameState?.stage === 'warmup', null, { timeout: 30_000 });
+  await T.click('#eyes');
+  await S.page.waitForFunction(() => window.__ctx.gameState?.eyes === true, null, { timeout: 30_000 });
+  await T.screenshot({ path: `${SHOTS}/teacher.png` });
+  await S.page.screenshot({ path: `${SHOTS}/teacher-eyes-student.png` });
+  await T.click('#eyes');
+  expect(terr).toEqual([]);
+  expect(S.errors).toEqual([]);
+  await tctx.close(); await S.context.close();
+});

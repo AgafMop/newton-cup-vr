@@ -1,5 +1,5 @@
 // The teacher screen: lanes, the stage's task card and what to tell the class, the class graph, the controls.
-import { STAGE_NAMES, TEACHER_TIPS, taskCard } from '/src/game/taskCards.js';
+import { STAGE_NAMES, TEACHER_TIPS, STAGE_GOALS } from '/src/game/taskCards.js';
 
 const $ = id => document.getElementById(id);
 const socket = window.io({ transports: ['websocket'] });
@@ -34,9 +34,9 @@ function commonStage() {
 function render() {
   const stage = commonStage();
   $('stageName').textContent = STAGE_NAMES[stage] || '';
-  const card = taskCard({ stage, [stage]: null }, null);
+  const [what, how, why] = STAGE_GOALS[stage] || ['', '', ''];
   $('task').replaceChildren();
-  for (const [cls, text] of [['what', card.what], ['how', card.how], ['why', card.why], ['tip', `למורה: ${TEACHER_TIPS[stage] || ''}`]]) {
+  for (const [cls, text] of [['what', what], ['how', how], ['why', why], ['tip', `שאלה לכיתה: ${TEACHER_TIPS[stage] || ''}`]]) {
     const d = document.createElement('div'); d.className = cls; d.textContent = text; $('task').append(d);
   }
   $('lanes').replaceChildren(...lanes.map(l => {
