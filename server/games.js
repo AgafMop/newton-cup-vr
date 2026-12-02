@@ -8,7 +8,7 @@ export const PLAYER_ACTIONS = new Set(['ready', 'bet', 'hypothesis', 'fairTest',
 const BOT_NAMES = ['רובו-1', 'רובו-2'];
 const BOT_COLORS = ['#9aa7c7', '#c7b59a'];
 
-export function createGames({ onChange = () => {}, delays } = {}) {
+export function createGames({ onChange = () => {}, delays, autoStage = () => true } = {}) {
   const lanes = new Map();
   let seq = 1;
 
@@ -16,7 +16,7 @@ export function createGames({ onChange = () => {}, delays } = {}) {
     if (!lanes.has(n)) {
       const game = createLaneGame({ lane: n, seed: (Date.now() + n * 7919) >>> 0 });
       const L = { n, game, driver: null };
-      L.driver = createDriver(game, { delays, onChange: (state, events) => onChange(n, state, events) });
+      L.driver = createDriver(game, { delays, autoStage, onChange: (state, events) => onChange(n, state, events) });
       lanes.set(n, L);
     }
     return lanes.get(n);
@@ -63,10 +63,20 @@ export function createGames({ onChange = () => {}, delays } = {}) {
     /** Server-side actions (relay events → the game), not from a client. */
     internal(n, action) { return lane(n).driver.act(action); },
     teacher(cmd, arg) {
+      // "next" is absolute: every lane goes to the stage after the one most lanes are in (skipped work is filled)
+      let target = null;
+      if (cmd === 'next') {
+        const live = [...lanes.values()].filter(L => L.game.state.players.some(p => !p.bot));
+        const count = {};
+        for (const L of live) count[L.game.state.stage] = (count[L.game.state.stage] || 0) + 1;
+        const common = Object.entries(count).sort((a, b) => b[1] - a[1])[0]?.[0];
+        const stages = live[0]?.game.state.stages || [];
+        target = common ? stages[stages.indexOf(common) + 1] : null;
+      }
       for (const L of lanes.values()) {
-        if (cmd === 'next') L.driver.act({ type: 'next' });
+        if (cmd === 'next' && target) L.driver.act({ type: 'goto', stage: target });
         if (cmd === 'eyes') L.driver.act({ type: 'eyes', on: !!arg });
-        if (cmd === 'stage') L.driver.act({ type: 'setStage', stage: arg });
+        if (cmd === 'stage') L.driver.act({ type: 'goto', stage: arg });
       }
       if (cmd === 'restart') {
         for (const [n, L] of lanes) {
@@ -90,6 +100,8 @@ export function createGames({ onChange = () => {}, delays } = {}) {
         };
       });
     },
+    /** Re-check every lane's timers (a teacher joined or left). */
+    reschedule() { for (const L of lanes.values()) L.driver.schedule(); },
     destroy() { for (const L of lanes.values()) L.driver.destroy(); },
   };
 }

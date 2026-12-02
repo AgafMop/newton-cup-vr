@@ -58,7 +58,7 @@ export function createLaneGame({ lane = 1, seed = 1, stages = STAGES } = {}) {
       case 'join': {
         let p = ctx.player(a.id);
         if (p) { p.connected = true; ok = true; break; }
-        if (state.players.length >= 5 && !a.bot) { ok = false; break; }
+        if (!a.bot && ctx.humans().length >= 5) { ok = false; break; }
         p = { id: a.id, name: String(a.name || '').slice(0, 20), color: a.color, bot: !!a.bot, connected: true, score: 0, badges: [], ready: false };
         state.players.push(p);
         STAGE_DEFS[state.stage]?.onJoin?.(state, ctx, p);
@@ -79,6 +79,13 @@ export function createLaneGame({ lane = 1, seed = 1, stages = STAGES } = {}) {
         break;
       }
       case 'next': ok = nextStage({ fill: true }); break;
+      case 'goto': {          // the teacher moves the whole class to one stage; stages skipped on the way are filled
+        const to = state.stages.indexOf(a.stage), from = state.stages.indexOf(state.stage);
+        if (to < 0 || to === from) break;
+        if (to < from) { enter(a.stage); ok = true; break; }
+        while (state.stages.indexOf(state.stage) < to && nextStage({ fill: true }));
+        ok = true; break;
+      }
       case 'setStage': {
         if (!state.stages.includes(a.stage)) break;
         enter(a.stage); ok = true; break;

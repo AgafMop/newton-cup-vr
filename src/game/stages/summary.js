@@ -5,6 +5,9 @@ export const SENTENCE = {
   law3: { right: 'same-force', options: ['same-force', 'ball-stronger'] },
 };
 
+// two statements to sort: what we SAW (a measurement) and what we INFERRED (the law)
+export const KINDS = { s1: 'saw', s2: 'inferred' };
+
 export const summary = {
   enter(state) { state.summary = { answers: {}, phase: 'open' }; },
   act(state, ctx, a) {
@@ -17,6 +20,7 @@ export const summary = {
       parts[k] = a.parts[k];
       if (parts[k] === def.right) ctx.award(a.by, 10, `sentence ${k}`);
     }
+    if (a.kinds) for (const [k, right] of Object.entries(KINDS)) if (a.kinds[k] === right) ctx.award(a.by, 10, `saw vs inferred ${k}`);
     st.answers[a.by] = parts;
     if (Object.values(parts).every((v, i) => v === Object.values(SENTENCE)[i].right)) ctx.badge(a.by, 'physicist');
     if (ctx.humans().every(h => st.answers[h.id])) st.phase = 'done';

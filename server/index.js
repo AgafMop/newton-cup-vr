@@ -82,8 +82,10 @@ export function startServer({ port = Number(process.env.PORT) || 3000, hostKey =
       if ((now - t.last > 3000 && now - t.started > 3000) || now - t.started > 20000) cancelThrow(n, 'stalled');
     }
   }, 1000);
+  const teacherHere = () => (io.sockets.adapter.rooms.get('hosts')?.size || 0) > 0;
   const games = createGames({
     delays,
+    autoStage: () => !teacherHere(),     // with a teacher connected, the teacher moves the whole class together
     onChange: (n, state) => { io.to(room(n)).emit(EV.GAME_STATE, { state, host: games.hostOf(n) }); pushHosts(); },
   });
 
@@ -191,6 +193,7 @@ export function startServer({ port = Number(process.env.PORT) || 3000, hostKey =
     }));
 
     socket.on('disconnect', safe(() => {
+      if (isHost) setTimeout(() => games.reschedule(), 0);      // the teacher left: lanes pace themselves again
       if (laneNo !== null && throwsNow.get(laneNo)?.socketId === id) cancelThrow(laneNo, 'left');
       const { lane } = lanes.leave(id);
       if (lane === null) return;

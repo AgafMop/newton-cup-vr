@@ -32,6 +32,8 @@ test('warm-up: turns rotate in join order, two throws each, then done', () => {
   const seq = [];
   for (let i = 0; i < 4; i++) { seq.push(g.state.warmup.turn); throwOnce(g, g.state.warmup.turn, 5); }
   assert.deepEqual(seq, ['a', 'b', 'a', 'b']);
+  assert.equal(g.state.warmup.phase, 'reflect');
+  g.act({ type: 'reflect', by: 'a', answer: 'need-more' }); g.act({ type: 'reflect', by: 'b', answer: 'one-proves' });
   assert.equal(g.state.warmup.phase, 'done');
 });
 
@@ -76,7 +78,7 @@ test('a disconnected player is skipped', () => {
   g.act({ type: 'leave', id: 'b' });
   assert.equal(g.state.warmup.turn, 'c');
   throwOnce(g, 'c', 3); throwOnce(g, 'a', 3); throwOnce(g, 'c', 3);
-  assert.equal(g.state.warmup.phase, 'done');
+  assert.equal(g.state.warmup.phase, 'reflect');
 });
 
 test('a duplicate or stray result is ignored', () => {
@@ -98,6 +100,7 @@ test('teacher next: warm-up → lab1, and a finished stage advances by itself', 
   const h = createLaneGame({ seed: 1 });
   join(h, 'a'); toWarmup(h);
   throwOnce(h, 'a', 1); throwOnce(h, 'a', 1);
+  h.act({ type: 'reflect', by: 'a', answer: 'need-more' });
   assert.equal(h.state.warmup.phase, 'done');
   h.act({ type: 'advance' });
   assert.equal(h.state.stage, 'lab1');

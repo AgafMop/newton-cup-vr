@@ -10,7 +10,8 @@ function inResult(state) {
   return !!st && st.phase === 'result';
 }
 
-export function createDriver(game, { onChange = () => {}, delays = DELAYS, rand = Math.random } = {}) {
+// autoStage(): may a finished stage move on by itself? (no: when a teacher is connected, the teacher moves the class)
+export function createDriver(game, { onChange = () => {}, delays = DELAYS, rand = Math.random, autoStage = () => true } = {}) {
   let tResult = null, tStage = null, tBot = null, dead = false;
 
   function act(action) {
@@ -25,7 +26,7 @@ export function createDriver(game, { onChange = () => {}, delays = DELAYS, rand 
     const s = game.state;
     if (inResult(s) && !tResult) tResult = setTimeout(() => { tResult = null; act({ type: 'advance' }); }, delays.result);
     if (!inResult(s) && tResult) { clearTimeout(tResult); tResult = null; }
-    const done = STAGE_DEFS[s.stage]?.isDone?.(s) && s.stage !== 'summary';
+    const done = STAGE_DEFS[s.stage]?.isDone?.(s) && s.stage !== 'summary' && autoStage();
     if (done && !tStage) { const stage = s.stage; tStage = setTimeout(() => { tStage = null; if (game.state.stage === stage) act({ type: 'advance' }); }, delays.stageDone); }
     if (!tBot && s.players.some(p => p.bot)) {
       tBot = setTimeout(() => {

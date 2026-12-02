@@ -14,10 +14,13 @@ function nextTurn(st, ctx, after = null) {
   return null;
 }
 
+// after the throws: "did one strike prove which ball is best?" (one result can mislead; we need more data)
+const afterThrows = ctx => (ctx.humans().length ? 'reflect' : 'done');
+
 export const warmup = {
   enter(state, ctx) {
     const order = ctx.active().map(p => p.id);
-    state.warmup = { order, done: {}, turn: null, phase: 'bet', bets: {}, last: null, throws: [] };
+    state.warmup = { order, done: {}, turn: null, phase: 'bet', bets: {}, last: null, throws: [], reflect: {} };
     state.warmup.turn = nextTurn(state.warmup, ctx);
     if (!state.warmup.turn) state.warmup.phase = 'done';
   },
@@ -27,10 +30,12 @@ export const warmup = {
     if (st.phase === 'done') { st.turn = nextTurn(st, ctx); if (st.turn) { st.phase = 'bet'; st.bets = {}; } }
   },
   onLeave(state, ctx, p) {
-    const st = state.warmup; if (!st || st.turn !== p.id || st.phase === 'result') return;
+    const st = state.warmup; if (!st) return;
+    if (st.phase === 'reflect') { if (ctx.humans().every(h => st.reflect[h.id])) st.phase = 'done'; return; }
+    if (st.turn !== p.id || st.phase === 'result') return;
     st.turn = nextTurn(st, ctx, p.id);
     st.bets = {};
-    st.phase = st.turn ? 'bet' : 'done';
+    st.phase = st.turn ? 'bet' : afterThrows(ctx);
   },
   act(state, ctx, a) {
     const st = state.warmup; if (!st) return false;
@@ -67,10 +72,19 @@ export const warmup = {
     if (a.type === 'advance' && st.phase === 'result') {
       st.turn = nextTurn(st, ctx, st.turn);
       st.bets = {};
-      st.phase = st.turn ? 'bet' : 'done';
+      st.phase = st.turn ? 'bet' : afterThrows(ctx);
+      return true;
+    }
+    if (a.type === 'reflect') {
+      const p = ctx.player(a.by);
+      if (st.phase !== 'reflect' || !p || p.bot || st.reflect[a.by] || !['one-proves', 'need-more'].includes(a.answer)) return false;
+      st.reflect[a.by] = a.answer;
+      if (a.answer === 'need-more') ctx.award(a.by, 20, 'one result can mislead');
+      if (ctx.humans().every(h => st.reflect[h.id])) st.phase = 'done';
       return true;
     }
     return false;
   },
+  skipFill(state) { if (state.warmup) state.warmup.phase = 'done'; },
   isDone: state => state.warmup?.phase === 'done',
 };
