@@ -152,8 +152,9 @@ export const lab1 = {
       if (!['half', 'same', 'double'].includes(a.choice)) return false;
       if (a.choice === 'half') ctx.award(a.by, 30, 'conclusion from the data');
       // the rows that prove it: two masses, one twice the other
-      const ev = Array.isArray(a.evidence) ? a.evidence.map(Number) : [];
-      if (ev.length === 2 && LAB_MASSES.includes(ev[0]) && LAB_MASSES.includes(ev[1]) && Math.max(...ev) === 2 * Math.min(...ev)) ctx.award(a.by, 10, 'evidence rows');
+      const raw = Array.isArray(a.evidence) && a.evidence.length === 2 ? a.evidence.map(Number) : [];
+      const ev = raw.every(m => LAB_MASSES.includes(m)) ? raw : [];
+      if (ev.length === 2 && Math.max(...ev) === 2 * Math.min(...ev)) ctx.award(a.by, 10, 'evidence rows');
       L.conclusions[a.by] = { choice: a.choice, evidence: ev };
       if (L.hyp[a.by]) ctx.award(a.by, 20, 'tested a hypothesis');
       if (ctx.humans().every(h => L.conclusions[h.id])) finishConclude(state);

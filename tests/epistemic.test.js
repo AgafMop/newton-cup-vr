@@ -56,3 +56,21 @@ test('teacher goto: every lane lands on the same stage, the skipped ones filled'
   assert.ok(g.state.lab1.runs.length >= 12);
   assert.equal(g.act({ type: 'goto', stage: 'lab2' }).ok, false, 'already there');
 });
+
+test('a lane never holds more than 5 human records: a new player replaces a disconnected one', () => {
+  const g = lane(['a', 'b', 'c', 'd', 'e']);
+  for (let i = 0; i < 20; i++) {
+    g.act({ type: 'leave', id: g.state.players.find(p => !p.bot && p.connected).id });
+    g.act({ type: 'join', id: `n${i}`, name: 'n', color: '#ffffff' });
+  }
+  assert.ok(g.state.players.filter(p => !p.bot).length <= 5);
+});
+
+test('lab 1 evidence is stored only as two valid masses', () => {
+  const g = lane(['a'], 'lab1');
+  g.act({ type: 'hypothesis', by: 'a', dir: 'down', graph: 'down' }); g.act({ type: 'fairTest', by: 'a', picks: ['force', 'time', 'lane'] });
+  while (g.state.lab1.phase === 'measure') g.act({ type: 'machineRun', by: 'a' });
+  g.act({ type: 'keep', by: 'a' });
+  g.act({ type: 'conclude', by: 'a', choice: 'half', evidence: new Array(10000).fill(2) });
+  assert.deepEqual(g.state.lab1.conclusions.a.evidence, []);
+});

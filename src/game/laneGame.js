@@ -58,7 +58,12 @@ export function createLaneGame({ lane = 1, seed = 1, stages = STAGES } = {}) {
       case 'join': {
         let p = ctx.player(a.id);
         if (p) { p.connected = true; ok = true; break; }
-        if (!a.bot && ctx.humans().length >= 5) { ok = false; break; }
+        if (!a.bot && state.players.filter(q => !q.bot).length >= 5) {
+          // full: a newcomer takes the place of someone who left (never more than 5 human records)
+          const stale = state.players.find(q => !q.bot && !q.connected);
+          if (!stale) { ok = false; break; }
+          state.players = state.players.filter(q => q !== stale);
+        }
         p = { id: a.id, name: String(a.name || '').slice(0, 20), color: a.color, bot: !!a.bot, connected: true, score: 0, badges: [], ready: false };
         state.players.push(p);
         STAGE_DEFS[state.stage]?.onJoin?.(state, ctx, p);
