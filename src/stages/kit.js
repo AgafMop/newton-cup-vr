@@ -2,7 +2,7 @@
 // card, the scoreboard, toasts, the "eyes on the teacher" curtain. One action at a time: what to press glows.
 import * as THREE from 'three';
 
-export const BOARD_POS = new THREE.Vector3(-0.78, 1.32, 0.32);     // front-left of the player, within ~40° of the lane
+export const BOARD_POS = new THREE.Vector3(-0.64, 1.3, 0.08);      // front-left of the player, within ~35° of the lane
 const LOOK_AT = new THREE.Vector3(0, 1.55, 1.15);
 const VIEW = 1.2, PPM = 950;
 
@@ -17,7 +17,7 @@ export function choiceBoard(ctx, { title, rows = [], submit = 'אישור', onSu
 
   const head = ui.panel({
     w: width, h: titleH, ppm: PPM, viewDist: VIEW, name: `boardTitle:${title}`,
-    draw(g, W, H) { g.fillStyle = '#ffffff'; ui.fitText(g, title, { x: 8, y: 4, w: W - 16, h: H - 8, maxPx: 52, minPx: ui.minPx(PPM, VIEW), font: ui.FONT, weight: 800 }); },
+    draw(g, W, H) { g.fillStyle = '#ffffff'; ui.fitText(g, title, { x: W * 0.03, y: 4, w: W * 0.94, h: H - 8, maxPx: 52, minPx: ui.minPx(PPM, VIEW), font: ui.FONT, weight: 800 }); },
   });
   head.mesh.position.set(0, y - titleH / 2, 0.003); group.add(head.mesh); parts.push(head);
   y -= titleH + gap;
@@ -35,7 +35,7 @@ export function choiceBoard(ctx, { title, rows = [], submit = 'אישור', onSu
     if (r.label) {
       const lab = ui.panel({
         w: width, h: labelH, ppm: PPM, viewDist: VIEW, name: `boardLabel:${r.label}`,
-        draw(g, W, H) { g.fillStyle = '#b9b0d8'; ui.fitText(g, r.label, { x: 8, y: 2, w: W - 16, h: H - 4, maxPx: 34, minPx: ui.minPx(PPM, VIEW), font: ui.FONT, weight: 600, align: 'right' }); },
+        draw(g, W, H) { g.fillStyle = '#b9b0d8'; ui.fitText(g, r.label, { x: W * 0.03, y: 2, w: W * 0.94, h: H - 4, maxPx: 34, minPx: ui.minPx(PPM, VIEW), font: ui.FONT, weight: 600, align: 'right' }); },
       });
       lab.mesh.position.set(0, y - labelH / 2, 0.003); group.add(lab.mesh); parts.push(lab);
       y -= labelH + 0.006;

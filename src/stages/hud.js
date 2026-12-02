@@ -11,15 +11,16 @@ export function createHud(ctx, session) {
 
   const TV = 2.5, TP = 520;
   const task = ui.panel({
-    w: 1.3, h: 0.55, ppm: TP, viewDist: TV, name: 'taskCard',
+    w: 1.3, h: 0.64, ppm: TP, viewDist: TV, name: 'taskCard',
     draw(g, W, H) {
       const c = taskCard(state, session.me);
       ui.rr(g, 4, 4, W - 8, H - 8, 26); g.fillStyle = '#140d30'; g.fill(); g.lineWidth = 6; g.strokeStyle = '#ff3fa4'; g.stroke();
       const min = ui.minPx(TP, TV);
-      g.fillStyle = '#ffb43a'; ui.fitText(g, STAGE_NAMES[state.stage] || '', { x: 24, y: 10, w: W - 48, h: H * 0.2, maxPx: 40, minPx: min, font: ui.FONT, weight: 700, align: 'right' });
-      g.fillStyle = '#ffffff'; ui.fitText(g, c.what, { x: 24, y: H * 0.24, w: W - 48, h: H * 0.3, maxPx: 62, minPx: min, font: ui.FONT, weight: 800, align: 'right' });
-      g.fillStyle = '#2ff3e0'; ui.fitText(g, c.how, { x: 24, y: H * 0.56, w: W - 48, h: H * 0.2, maxPx: 40, minPx: min, font: ui.FONT, weight: 600, align: 'right' });
-      g.fillStyle = '#b9b0d8'; ui.fitText(g, c.why, { x: 24, y: H * 0.77, w: W - 48, h: H * 0.19, maxPx: 36, minPx: min, font: ui.FONT, weight: 500, align: 'right' });
+      const x = W * 0.04, w = W * 0.92;
+      g.fillStyle = '#ffb43a'; ui.fitText(g, STAGE_NAMES[state.stage] || '', { x, y: H * 0.03, w, h: H * 0.14, maxPx: 40, minPx: min, font: ui.FONT, weight: 700, align: 'right' });
+      g.fillStyle = '#ffffff'; ui.fitText(g, c.what, { x, y: H * 0.17, w, h: H * 0.26, maxPx: 62, minPx: min, font: ui.FONT, weight: 800, align: 'right' });
+      g.fillStyle = '#2ff3e0'; ui.fitText(g, c.how, { x, y: H * 0.44, w, h: H * 0.29, maxPx: 40, minPx: min, font: ui.FONT, weight: 600, align: 'right' });
+      g.fillStyle = '#b9b0d8'; ui.fitText(g, c.why, { x, y: H * 0.73, w, h: H * 0.25, maxPx: 36, minPx: min, font: ui.FONT, weight: 500, align: 'right' });
     },
   });
   task.mesh.position.set(-1.35, 2.2, -1.0); task.mesh.lookAt(LOOK);
