@@ -56,3 +56,30 @@ test('summary: the right sentence gets 30 and the physicist badge; the stage clo
   assert.ok(g.state.players[0].badges.includes('physicist'));
   assert.equal(g.state.summary.phase, 'done');
 });
+
+test('duel: only the authority (or the lane host for a bot pair) may start or report', () => {
+  const g = lane(['a', 'b', 'c'], 'duel');
+  const [x, y] = g.state.duel.pairs[0];
+  const z = ['a', 'b', 'c'].find(id => id !== x && id !== y);
+  g.act({ type: 'pick', by: x, ball: 'heavy-small' }); g.act({ type: 'pick', by: y, ball: 'light-small' });
+  assert.equal(g.act({ type: 'duelStart', by: z }).ok, false);
+  assert.equal(g.act({ type: 'duelStart', by: x }).ok, true);
+  assert.equal(g.act({ type: 'duelResult', by: z, pinsA: 0, pinsB: 10 }).ok, false);
+  const bots = lane(['bot1', 'bot2', 'h'], 'duel');
+  const st = bots.state.duel;
+  if (st.authority === null) {
+    for (const id of st.pairs[0]) bots.act({ type: 'pick', by: id, ball: 'light-big' });
+    assert.equal(bots.act({ type: 'duelStart', by: 'h' }).ok, false);
+    assert.equal(bots.act({ type: 'duelStart', by: 'h', host: true }).ok, true);
+  }
+});
+
+test('only the thrower can cancel their own throw', () => {
+  for (const stage of ['warmup', 'tournament']) {
+    const g = lane(['a', 'b'], stage);
+    const by = g.state[stage].turn, other = by === 'a' ? 'b' : 'a';
+    g.act({ type: 'throwStart', by });
+    assert.equal(g.act({ type: 'throwCancel', by: other }).ok, false, stage);
+    assert.equal(g.act({ type: 'throwCancel', by }).ok, true, stage);
+  }
+});

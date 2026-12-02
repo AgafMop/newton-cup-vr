@@ -57,12 +57,15 @@ export const duel = {
       st.bets[a.by] = { winner: a.winner, conf: a.conf || 'guess' };
       return true;
     }
+    // only the duel's authority may start/report; a bot pair (authority null) only through the lane host (`host`
+    // is set by the server, never by a client)
+    const authorized = a.by === st.authority || (st.authority === null && a.host === true);
     if (a.type === 'duelStart') {
-      if (st.phase !== 'ready') return false;
+      if (st.phase !== 'ready' || !authorized) return false;
       st.phase = 'rolling'; return true;
     }
     if (a.type === 'duelResult') {
-      if (st.phase !== 'rolling' || !pair) return false;
+      if (st.phase !== 'rolling' || !pair || !authorized) return false;
       const pa = Math.max(0, Math.min(10, a.pinsA | 0)), pb = Math.max(0, Math.min(10, a.pinsB | 0));
       const winner = pa > pb ? pair[0] : pb > pa ? pair[1] : 'tie';
       ctx.award(pair[0], pa, 'duel pins'); ctx.award(pair[1], pb, 'duel pins');

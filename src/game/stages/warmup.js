@@ -61,7 +61,7 @@ export const warmup = {
       return true;
     }
     if (a.type === 'throwCancel') {
-      if (st.phase !== 'rolling') return false;
+      if (st.phase !== 'rolling' || a.by !== st.turn) return false;
       st.phase = 'bet'; return true;
     }
     if (a.type === 'advance' && st.phase === 'result') {

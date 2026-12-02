@@ -49,7 +49,7 @@ export const tournament = {
       st.bets[a.by] = { band: a.band, conf: a.conf || 'guess' }; return true;
     }
     if (a.type === 'throwStart') { if (st.phase !== 'bet' || a.by !== st.turn) return false; st.phase = 'rolling'; return true; }
-    if (a.type === 'throwCancel') { if (st.phase !== 'rolling') return false; st.phase = 'bet'; return true; }
+    if (a.type === 'throwCancel') { if (st.phase !== 'rolling' || a.by !== st.turn) return false; st.phase = 'bet'; return true; }
     if (a.type === 'throwResult') {
       if (st.phase !== 'rolling' || a.by !== st.turn || !Array.isArray(a.pinsDown)) return false;
       const pins = Math.min(10, a.pinsDown.length), band = bandOf(pins), bets = {};
