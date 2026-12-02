@@ -58,10 +58,10 @@ export function handRelease(handSpeed, mass) {
   return Math.min(MAX_RELEASE, handSpeed * Math.sqrt((ARM + REF) / (ARM + mass)));
 }
 
-/** Power-meter throw (accessibility / desktop): 0..1 → an equivalent hand speed of 3..9 m/s. */
+/** Power-meter throw (accessibility / desktop): 0..1 → an equivalent hand speed of 4.5..9 m/s. */
 export function powerToHandSpeed(power) {
   const p = Math.max(0, Math.min(1, power));
-  return 3 + 6 * p;
+  return 4.5 + 4.5 * p;
 }
 
 const SPIN_REF = 20, HOOK_K = 0.15;

@@ -8,7 +8,7 @@ const R = await loadRapier();
 const HEAVY = { mass: 7, radius: 0.109 }, LIGHT = { mass: 3, radius: 0.109 };
 const DT = 1 / 72;
 
-function run(sim, maxS = 9, each) {
+function run(sim, maxS = 16, each) {
   for (let t = 0; t < maxS && !sim.done(); t += DT) { sim.step(DT); each?.(); }
 }
 function roll({ surface = 'oil', ball = HEAVY, x = 0, speed = 7, spin = 0 } = {}) {
@@ -52,6 +52,13 @@ test('oil: the speed at the pins matches the model within 3%', () => {
   const want = speedAfter(6, 15.5, 'oil');
   assert.ok(Math.abs(g.atPins - want) / want < 0.03, `atPins ${g.atPins} vs ${want}`);
   assert.ok(Math.abs(g.release - speedAfter(6, 0.5, 'oil')) < 0.1, `release ${g.release}`);
+});
+
+test('a slow ball (4 m/s) that takes ~7 s to arrive is still counted after the pins settle', () => {
+  const sim = roll({ speed: 4, x: 0.06 });
+  run(sim, 20);
+  assert.ok(sim.done());
+  assert.ok(sim.pinsDown().length >= 3, `down ${sim.pinsDown()}`);
 });
 
 test('carpet: the ball stops halfway, no pins, and the throw ends', () => {

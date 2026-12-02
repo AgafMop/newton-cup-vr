@@ -42,11 +42,12 @@ test('hand throw: a tracking glitch is clamped to MAX_RELEASE', () => {
   assert.equal(handRelease(30, 5), 10);
 });
 
-test('power meter maps 0..1 to 3..9 m/s, clamped', () => {
-  assert.equal(powerToHandSpeed(0), 3);
+test('power meter maps 0..1 to 4.5..9 m/s, clamped (the weakest throw still reaches the pins on oil)', () => {
+  assert.equal(powerToHandSpeed(0), 4.5);
   assert.equal(powerToHandSpeed(1), 9);
   assert.equal(powerToHandSpeed(2), 9);
-  assert.equal(powerToHandSpeed(-1), 3);
+  assert.equal(powerToHandSpeed(-1), 4.5);
+  assert.ok(speedAfter(handRelease(powerToHandSpeed(0), 7), 18.3, 'oil') > 0);
 });
 
 test('spin needs friction to hook', () => {

@@ -15,6 +15,7 @@ export function loadRapier() {
 }
 
 const STEP = 1 / 120;
+export const MAX_T = 14;                                // a slow ball takes ~7 s to arrive; the server watchdog waits longer
 const HALF_W = LANE.width / 2;
 const DECK_END = -LANE.length - 3 * 0.264 - 0.3;      // back edge of the pin deck (≈ −19.38)
 const PIT_Z = -21;
@@ -55,7 +56,8 @@ export function createLaneSim(R, { surface = 'oil', g = GRAVITY.earth } = {}) {
       .setCanSleep(true).setAngularDamping(0.2).setLinearDamping(0.05));
     for (const [hh, r, y] of [[0.125, 0.055, 0.125], [0.065, 0.03, 0.315]]) {
       world.createCollider(R.ColliderDesc.cylinder(hh, r).setTranslation(0, y, 0).setDensity(pinDensity)
-        .setFriction(0.35).setRestitution(0.45).setCollisionGroups(groups(G_PIN, G_BALL | G_PIN | G_WORLD)), body);
+        .setFriction(0.4).setFrictionCombineRule(R.CoefficientCombineRule.Max)   // pins grip the deck (and tip), the ball (Min) does not
+        .setRestitution(0.45).setCollisionGroups(groups(G_PIN, G_BALL | G_PIN | G_WORLD)), body);
     }
     return { id: sp.id, body, home: sp };
   });
@@ -86,7 +88,7 @@ export function createLaneSim(R, { surface = 'oil', g = GRAVITY.earth } = {}) {
     ballCol = world.createCollider(R.ColliderDesc.ball(spec.radius).setDensity(spec.mass / vol)
       .setFriction(0.2).setFrictionCombineRule(R.CoefficientCombineRule.Min).setRestitution(0.1)
       .setCollisionGroups(groups(G_BALL, G_PIN | G_WORLD)), ball);
-    lastZ = pos.z; t = 0; stillFor = 0; finished = false; inGutter = false;
+    lastZ = pos.z; t = 0; stillFor = 0; ballDoneFor = 0; finished = false; inGutter = false;
     gates = { release: null, atPins: null };
   }
 
@@ -118,13 +120,21 @@ export function createLaneSim(R, { surface = 'oil', g = GRAVITY.earth } = {}) {
     ball.setAngvel({ x: nvz / r, y: 0, z: -nvx / r }, true);  // rolling, for the look
   }
 
-  function settled() {
+  let ballDoneFor = 0;
+  function ballDone() {
     if (!ball) return true;
     const p = ball.translation(), v = ball.linvel();
-    const ballDone = p.z < -19.5 || p.y < -0.3 || (hspeed(v) < 0.05 && Math.abs(v.y) < 0.05);
-    if (!ballDone) return false;
-    return pins.every(q => hspeed(q.body.linvel()) < 0.03 && Math.abs(q.body.linvel().y) < 0.03
-      && Math.hypot(q.body.angvel().x, q.body.angvel().y, q.body.angvel().z) < 0.1);
+    return p.z < -19.5 || p.y < -0.3 || (hspeed(v) < 0.05 && Math.abs(v.y) < 0.05);
+  }
+  function settled() {
+    if (!ballDone()) return false;
+    // standing pins must be still; pins already down may still roll a little (a round pin rolls), pins in the pit don't count
+    return pins.every(q => {
+      const p = q.body.translation(), v = q.body.linvel(), w = q.body.angvel();
+      if (p.y < -0.2 || p.z < DECK_END || Math.abs(p.x) > HALF_W) return true;     // in the pit or a gutter
+      if (isDown(q)) return hspeed(v) < 0.3 && Math.abs(v.y) < 0.3;
+      return hspeed(v) < 0.03 && Math.abs(v.y) < 0.03 && Math.hypot(w.x, w.y, w.z) < 0.1;
+    });
   }
 
   function step(dt) {
@@ -136,7 +146,9 @@ export function createLaneSim(R, { surface = 'oil', g = GRAVITY.earth } = {}) {
       if (ball && !finished) {
         t += STEP;
         stillFor = settled() ? stillFor + STEP : 0;
-        if (stillFor >= 1.5 || t >= 8) finished = true;
+        ballDoneFor = ballDone() ? ballDoneFor + STEP : 0;
+        // done: everything still for 1.5 s, or 4 s after the ball stopped (a pin rocking on the deck edge), or the cap
+        if (stillFor >= 1.5 || ballDoneFor >= 4 || t >= MAX_T) finished = true;
       }
     }
   }
@@ -151,13 +163,12 @@ export function createLaneSim(R, { surface = 'oil', g = GRAVITY.earth } = {}) {
     return out;
   }
 
-  function pinsDown() {
-    return pins.filter(q => {
-      const r = q.body.rotation(), p = q.body.translation();
-      const upY = 1 - 2 * (r.x * r.x + r.z * r.z);             // y of the pin's up axis
-      return upY < TILT_DOWN || p.y < -0.05 || p.z < DECK_END || Math.abs(p.x) > HALF_W + 0.02;
-    }).map(q => q.id);
+  function isDown(q) {
+    const r = q.body.rotation(), p = q.body.translation();
+    const upY = 1 - 2 * (r.x * r.x + r.z * r.z);               // y of the pin's up axis
+    return upY < TILT_DOWN || p.y < -0.05 || p.z < DECK_END || Math.abs(p.x) > HALF_W + 0.02;
   }
+  const pinsDown = () => pins.filter(isDown).map(q => q.id);
 
   return {
     reset, launch, step, state, pinsDown,
