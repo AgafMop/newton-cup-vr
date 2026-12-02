@@ -9,9 +9,9 @@ export function createHud(ctx, session) {
   const { ui, engine } = ctx;
   let state = session.state;
 
-  const TV = 1.8, TP = 520;
+  const TV = 2.5, TP = 520;
   const task = ui.panel({
-    w: 1.0, h: 0.42, ppm: TP, viewDist: TV, name: 'taskCard',
+    w: 1.3, h: 0.55, ppm: TP, viewDist: TV, name: 'taskCard',
     draw(g, W, H) {
       const c = taskCard(state, session.me);
       ui.rr(g, 4, 4, W - 8, H - 8, 26); g.fillStyle = '#140d30'; g.fill(); g.lineWidth = 6; g.strokeStyle = '#ff3fa4'; g.stroke();
@@ -22,13 +22,13 @@ export function createHud(ctx, session) {
       g.fillStyle = '#b9b0d8'; ui.fitText(g, c.why, { x: 24, y: H * 0.77, w: W - 48, h: H * 0.19, maxPx: 36, minPx: min, font: ui.FONT, weight: 500, align: 'right' });
     },
   });
-  task.mesh.position.set(-1.25, 2.05, -0.35); task.mesh.lookAt(LOOK);
+  task.mesh.position.set(-1.35, 2.2, -1.0); task.mesh.lookAt(LOOK);
   task.mesh.material.transparent = false; task.mesh.material.alphaTest = 0.5;
   engine.scene.add(task.mesh);
 
-  const SV = 2.4, SP = 480;
+  const SV = 2.8, SP = 480;
   const score = ui.panel({
-    w: 0.82, h: 0.62, ppm: SP, viewDist: SV, name: 'scoreboard',
+    w: 1.1, h: 0.75, ppm: SP, viewDist: SV, name: 'scoreboard',
     draw(g, W, H) {
       ui.rr(g, 4, 4, W - 8, H - 8, 26); g.fillStyle = '#0a0f24'; g.fill(); g.lineWidth = 6; g.strokeStyle = '#2ff3e0'; g.stroke();
       const min = ui.minPx(SP, SV);
@@ -48,7 +48,7 @@ export function createHud(ctx, session) {
       });
     },
   });
-  score.mesh.position.set(1.35, 2.15, -0.9); score.mesh.lookAt(LOOK);
+  score.mesh.position.set(1.45, 2.3, -1.3); score.mesh.lookAt(LOOK);
   score.mesh.material.transparent = false; score.mesh.material.alphaTest = 0.5;
   engine.scene.add(score.mesh);
 

@@ -3,12 +3,12 @@ import { BALLS } from '../game/model.js';
 
 const n1 = v => `⁦${v.toFixed(1)}⁩`;
 const n0 = v => `⁦${Math.round(v)}⁩`;
-const VIEW = 4.3, PPM = 420;
+const VIEW = 6.6, PPM = 300;
 
-export function createRadar(ui, parent, { x = -1.35, y = 2.5, z = -2.6 } = {}) {
+export function createRadar(ui, parent, { x = 0, y = 3.1, z = -5.5 } = {}) {
   let rows = null, kind = null;
   const p = ui.panel({
-    w: 1.9, h: 0.86, ppm: PPM, viewDist: VIEW, name: 'radar',
+    w: 2.6, h: 1.18, ppm: PPM, viewDist: VIEW, name: 'radar',
     draw(g, W, H) {
       ui.rr(g, 4, 4, W - 8, H - 8, 34); g.fillStyle = '#0a0f24'; g.fill();
       g.lineWidth = 8; g.strokeStyle = '#2ff3e0'; g.stroke();

@@ -19,7 +19,8 @@ export function createThrowController(ctx) {
   let sim = ctx.sim;
   const tween = makeTween(engine, ctx.auto ? 3 : 1);
   // hooks: the session decides whose turn it is (canThrow), the network asks the server (beforeLaunch) and streams
-  const hooks = { canThrow: () => true, beforeLaunch: async () => true, afterLaunch: () => {}, onFrame: () => {}, onEnd: () => {}, onRemoteExtra: () => {} };
+  // interceptLaunch: the duel's second duelist sends the release to the headset that runs the duel instead
+  const hooks = { canThrow: () => true, interceptLaunch: () => false, beforeLaunch: async () => true, afterLaunch: () => {}, onFrame: () => {}, onEnd: () => {}, onRemoteExtra: () => {} };
   const resultFns = new Set();
   let held = null, flight = null, resetting = false, launching = false, launchCount = 0, saidHeavy = false;
   let remote = null;                 // { ball, last } while another player's throw is shown on this lane
@@ -202,6 +203,7 @@ export function createThrowController(ctx) {
   // ---------------- flight ----------------
   async function launch(id, pos, vel, spin, kind, as = undefined) {
     const spec = SPEC[id];
+    if (!as && hooks.interceptLaunch({ ballId: id, pos, vel, spin })) { await lane.returnBall(id); return { kind: 'sent', ballId: id }; }
     launching = true;
     const ok = await hooks.beforeLaunch({ ballId: id, as });
     if (!ok || flight || remote) {

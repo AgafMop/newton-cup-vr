@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { BALLS, handRelease, powerToHandSpeed } from '../game/model.js';
 import { forceArrows } from './forceArrows.js';
+import { EV } from '../net/protocol.js';
 
 const SPEC = Object.fromEntries(BALLS.map(b => [b.id, b]));
 
@@ -28,8 +29,28 @@ export function createDuelPlay(ctx, session) {
     return go && !!d && d.phase === 'rolling' && (d.pairs[d.idx] || []).includes(session.me);
   };
 
-  // the partner's ball goes the moment mine does
-  throws.hooks.afterLaunch = ({ ballId, as }) => {
+  // online: the other duelist (a human on another headset) sends their release here
+  let partnerRelease = null, waitPartner = null;
+  ctx.net?.on(EV.DUEL_RELEASE, d => {
+    const st = session.state?.duel; if (!st || session.state.stage !== 'duel' || st.phase !== 'rolling') return;
+    const pair = st.pairs[st.idx] || [];
+    if (!pair.includes(d.id)) return;
+    partnerRelease = d;
+    if (waitPartner) waitPartner();
+  });
+  // …and that duelist's own throw goes to the authority instead of the lane
+  throws.hooks.interceptLaunch = ({ ballId, pos, vel, spin }) => {
+    const d = session.state?.duel;
+    if (!ctx.net || !d || session.state.stage !== 'duel' || d.phase !== 'rolling' || amAuthority(d)) return false;
+    if (!(d.pairs[d.idx] || []).includes(session.me)) return false;
+    ctx.net.emit(EV.DUEL_RELEASE, { ball: d.picks[session.me] || ballId, pos, vel, spin });
+    go = false;
+    say('הכדור שלך בדרך!', 1200);
+    return true;
+  };
+
+  // the partner's ball goes with mine: a bot's at once, a human's when their release arrives (≤ 3 s)
+  throws.hooks.afterLaunch = async ({ ballId, as }) => {
     const d = session.state?.duel;
     if (!go || !d || session.state.stage !== 'duel') return;
     go = false;
@@ -38,9 +59,16 @@ export function createDuelPlay(ctx, session) {
     const otherId = pair[1 - meIdx];
     const pick = d.picks[otherId] || 'heavy-small';
     const spec = SPEC[pick];
-    const speed = handRelease(powerToHandSpeed(0.55 + Math.random() * 0.4), spec.mass);
-    const x = 0.22, aim = (-0.012 - Math.random() * 0.02);
-    throws.sim.addBall({ ball: spec, pos: { x, y: spec.radius + 0.002, z: 0.2 }, vel: { x: aim * speed, y: 0, z: -speed } });
+    const human = !session.player(otherId)?.bot && session.online;
+    let rel = null;
+    if (human) {
+      if (!partnerRelease) await new Promise(r => { waitPartner = r; setTimeout(r, 3000); });
+      waitPartner = null; rel = partnerRelease; partnerRelease = null;
+    }
+    const speed = rel ? Math.min(10, Math.hypot(rel.vel.x, rel.vel.z)) : handRelease(powerToHandSpeed(0.55 + Math.random() * 0.4), spec.mass);
+    const dir = rel ? Math.atan2(rel.vel.x, -rel.vel.z) : -0.012 - Math.random() * 0.02;
+    const x = 0.22;          // the partner rolls from the right half of the lane
+    throws.sim.addBall({ ball: spec, pos: { x, y: spec.radius + 0.002, z: 0.2 }, vel: { x: Math.sin(dir) * speed, y: 0, z: -Math.cos(dir) * speed }, spin: rel?.spin || 0 });
     // a mesh for the partner's ball (a clone: both may have picked the same ball)
     const src = lane.balls[pick].mesh;
     const mesh = src.clone(); mesh.material = src.material; mesh.scale.setScalar(1);
@@ -94,6 +122,7 @@ export function createDuelPlay(ctx, session) {
     go = true;
     say('זרוק!', 1200);
     const mine = pair.includes(session.me);
+    partnerRelease = null;
     if (!mine || ctx.auto) {
       // a bot pair (or the self-play test): the first duelist's ball is thrown here, the partner's follows
       const who = mine ? session.me : pair[0];
@@ -106,6 +135,10 @@ export function createDuelPlay(ctx, session) {
       const d = st.duel; if (!d || st.stage !== 'duel') return;
       const key = `${d.idx}`;
       if (d.phase === 'ready' && amAuthority(d) && started !== key) { started = key; run(d); }
+      // the other duelist (online, not the authority): it's GO when the duel starts rolling
+      if (d.phase === 'rolling' && !amAuthority(d) && (d.pairs[d.idx] || []).includes(session.me) && started !== key) {
+        started = key; go = true; say('זרוק!', 1200);
+      }
     },
     reset() { go = false; partner?.mesh.removeFromParent(); partner = null; arrows?.dispose(); arrows = null; ctx.timeScale = 1; clearTimeout(slowTimer); big.mesh.visible = false; session.allowThrow = null; },
   };
