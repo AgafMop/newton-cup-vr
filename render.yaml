@@ -1,0 +1,16 @@
+# Render Blueprint for the lane server (Dashboard → New → Blueprint → this repo)
+services:
+  - type: web
+    name: newton-cup-server
+    runtime: node
+    region: frankfurt # closest to Israel; can't change after creation
+    plan: free # sleeps after 15 min idle, wakes in ~1 min: open the teacher screen 10 min early
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeployTrigger: "off" # never redeploy mid-lesson by accident: Manual Deploy only
+    envVars:
+      - key: CLIENT_ORIGIN
+        sync: false # the GitHub Pages origin, e.g. https://<account>.github.io
+      - key: NODE_VERSION
+        value: 22
