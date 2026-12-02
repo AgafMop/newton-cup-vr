@@ -1,7 +1,7 @@
 // One lane's physics (Rapier, no three). The ball's travel down the lane follows the science model
 // (friction μg, hook from spin); Rapier handles the pins, the gutters and every collision.
 import { LANE, PIN, pinSpots, GRAVITY, laneDecel, hookAccel } from '../game/model.js';
-import { FRAME_LEN } from '../net/protocol.js';
+import { FRAME_LEN, DUEL_FRAME_LEN } from '../net/protocol.js';
 
 let rapierP = null;
 /** Load and initialise Rapier once (the same specifier works in Node and through the browser import map). */
@@ -67,7 +67,7 @@ export function createLaneSim(R, { surface = 'oil', g = GRAVITY.earth, pinMass =
   let gates = { release: null, atPins: null };
   let acc = 0, t = 0, stillFor = 0, ballDoneFor = 0, finished = false, collided = false;
   let owners = new Array(10).fill(null);           // which ball knocked each pin (first touch, chains follow)
-  const out = new Float32Array(FRAME_LEN);
+  const out = new Float32Array(FRAME_LEN), out2 = new Float32Array(DUEL_FRAME_LEN);
 
   function removeBalls() { for (const b of balls) world.removeRigidBody(b.body); balls = []; }
 
@@ -193,7 +193,11 @@ export function createLaneSim(R, { surface = 'oil', g = GRAVITY.earth, pinMass =
     };
     if (balls[0]) put(0, balls[0].body); else { out.fill(0, 0, 7); out[1] = -10; out[6] = 1; }
     pins.forEach((q, k) => put(7 + k * 7, q.body));
-    return out;
+    if (balls.length < 2) return out;
+    out2.set(out);                                            // the 77 floats, then ball 2
+    const p = balls[1].body.translation(), q = balls[1].body.rotation();
+    out2[77] = p.x; out2[78] = p.y; out2[79] = p.z; out2[80] = q.x; out2[81] = q.y; out2[82] = q.z; out2[83] = q.w;
+    return out2;
   }
 
   function isDown(q) {

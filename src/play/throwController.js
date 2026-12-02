@@ -19,7 +19,7 @@ export function createThrowController(ctx) {
   let sim = ctx.sim;
   const tween = makeTween(engine, ctx.auto ? 3 : 1);
   // hooks: the session decides whose turn it is (canThrow), the network asks the server (beforeLaunch) and streams
-  const hooks = { canThrow: () => true, beforeLaunch: async () => true, afterLaunch: () => {}, onFrame: () => {}, onEnd: () => {} };
+  const hooks = { canThrow: () => true, beforeLaunch: async () => true, afterLaunch: () => {}, onFrame: () => {}, onEnd: () => {}, onRemoteExtra: () => {} };
   const resultFns = new Set();
   let held = null, flight = null, resetting = false, launching = false, launchCount = 0, saidHeavy = false;
   let remote = null;                 // { ball, last } while another player's throw is shown on this lane
@@ -291,11 +291,12 @@ export function createThrowController(ctx) {
     if (!remote) return;
     remote.last = performance.now();
     lane.applyState(s, remote.ball);
+    if (s.length >= 84) hooks.onRemoteExtra(s);          // a duel: the second ball
   }
   function remoteEnd({ state, pinsDown, gates, kind = 'throw' }) {
     if (!remote) return;
     const ball = remote.ball; remote = null;
-    if (state) lane.applyState(state, ball);
+    if (state) { lane.applyState(state, ball); if (state.length >= 84) hooks.onRemoteExtra(state, true); }
     radar.show({ ...(gates || {}), pinsDown, kind, ballId: ball });
     sound.crash(Math.max(1, pinsDown.length));
     if (pinsDown.length === 10 && kind === 'throw') sound.strike();

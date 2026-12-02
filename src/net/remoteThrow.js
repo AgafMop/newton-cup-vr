@@ -5,7 +5,7 @@ import { FRAME_LEN } from './protocol.js';
 export function createRemoteThrow({ delayMs = 100 } = {}) {
   const frames = [];            // { t, s }
   let final = null, dead = false;
-  const out = new Float32Array(FRAME_LEN);
+  let out = new Float32Array(FRAME_LEN);
 
   function nlerpQuat(a, b, i, k) {
     let bx = b[i], by = b[i + 1], bz = b[i + 2], bw = b[i + 3];
@@ -25,15 +25,17 @@ export function createRemoteThrow({ delayMs = 100 } = {}) {
     /** State at `nowT` (in the thrower's frame clock), or null before the first frame / after cancel. */
     sample(nowT) {
       if (dead) return null;
-      if (final) { out.set(final); return out; }
+      if (final) return final;
       if (!frames.length) return null;
       const target = nowT - delayMs;
       let a = frames[0], b = frames[0];
-      if (target <= frames[0].t) { out.set(a.s); return out; }
+      if (target <= frames[0].t) return Float32Array.from(a.s);
       for (let j = 1; j < frames.length; j++) { b = frames[j]; if (b.t >= target) { a = frames[j - 1]; break; } a = b; }
-      if (a === b) { out.set(a.s); return out; }
+      if (a === b) return Float32Array.from(a.s);
       const k = (target - a.t) / (b.t - a.t);
-      for (let base = 0; base < FRAME_LEN; base += 7) {
+      const n = Math.min(a.s.length, b.s.length);
+      if (out.length !== n) out = new Float32Array(n);
+      for (let base = 0; base < n; base += 7) {
         for (let c = 0; c < 3; c++) out[base + c] = a.s[base + c] + (b.s[base + c] - a.s[base + c]) * k;
         nlerpQuat(a.s, b.s, base + 3, k);
       }

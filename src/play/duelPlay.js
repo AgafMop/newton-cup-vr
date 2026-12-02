@@ -76,6 +76,17 @@ export function createDuelPlay(ctx, session) {
     ctx.lastDuel = { pins, collided: throws.sim.collided, res };
   });
 
+  // spectators (another headset runs the duel): draw the partner's ball from the stream
+  let ghost = null;
+  throws.hooks.onRemoteExtra = (s, end = false) => {
+    const d = session.state?.duel; if (!d) return;
+    const pair = d.pairs[d.idx] || [];
+    const pick = d.picks[d.authority === pair[1] ? pair[0] : pair[1]] || 'light-big';
+    if (!ghost) { const src = lane.balls[pick].mesh; ghost = src.clone(); ghost.material = src.material; ghost.scale.setScalar(1); engine.scene.add(ghost); }
+    ghost.position.set(s[77], s[78], s[79]); ghost.quaternion.set(s[80], s[81], s[82], s[83]);
+    if (end) { const g = ghost; ghost = null; setTimeout(() => g.removeFromParent(), ctx.auto ? 300 : 3500); }
+  };
+
   async function run(d) {
     const pair = d.pairs[d.idx];
     await say('3'); await say('2'); await say('1');
