@@ -1,71 +1,72 @@
-// Science model: the true response curve + seeded noise. Pure, so node --test can check the science.
-// Replace trueResponse() with your experiment's curve (from the real lab's data or a textbook model) and keep the rest.
+// The science of the lab, pure (no three, no DOM). Every number the student reads comes from here.
+// World axes: x lateral (+ right facing the pins), y up, the lane runs toward −z, foul line at z = 0.
 
-/** The true measured quantity at condition x. EXAMPLE: catalase O₂ ml/min vs temperature (°C), peak ≈ 40–43°. */
-export function trueResponse(x) {
-  return 36 * Math.pow(2, (x - 37) / 10) / (1 + Math.exp((x - 48) / 3.2));
-}
+export const LANE = { length: 18.29, width: 1.0541, gutterW: 0.235 };
+export const PIN = { mass: 1.53, height: 0.381, maxR: 0.0605 };
+const PIN_GAP = 0.3048;                          // 12 in between neighbouring pins
+const ROW_GAP = PIN_GAP * Math.sqrt(3) / 2;      // 0.2640 m between rows
 
-/** mulberry32 seeded PRNG → () => [0,1). Same seed = same game (tests, ?seed=N). */
-export function makeRng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6D2B79F5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-export function gauss(rng) {
-  let u = 0, v = 0;
-  while (!u) u = rng();
-  while (!v) v = rng();
-  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
-}
-
-/** One measured value: true response × (1 ± noise), rounded to what the instrument can read. `fault` (0..1) scales it down
- *  for a procedural error (forgot to stir, leak) so the reading is a clear, detectable outlier. */
-export function sampleTrial(x, rng, { noise = 0.06, fault = 1, step = 0.5, min = 0, max = 50 } = {}) {
-  let v = trueResponse(x) * (1 + noise * gauss(rng)) * fault;
-  v = Math.min(max, Math.max(min, v));
-  return Math.round(v / step) * step;
-}
-
-export function mean(vals) {
-  return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
-}
-
-function median(vals) {
-  const s = [...vals].sort((a, b) => a - b), m = s.length >> 1;
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-}
-
-/** Readings far from their condition's median (needs ≥ 3 repeats). */
-export function findOutliers(byX, { abs = 3, rel = 0.25 } = {}) {
+/** The 10 pin spots, id 1 = head pin at (0, −18.29); rows of 1, 2, 3, 4 behind it. */
+export function pinSpots() {
   const out = [];
-  for (const [k, vals] of Object.entries(byX)) {
-    if (vals.length < 3) continue;
-    const md = median(vals);
-    vals.forEach((v, i) => { if (Math.abs(v - md) > Math.max(abs, rel * md)) out.push({ x: Number(k), index: i }); });
+  let id = 1;
+  for (let row = 0; row < 4; row++) {
+    for (let i = 0; i <= row; i++) {
+      out.push({ id: id++, x: (i - row / 2) * PIN_GAP, z: -LANE.length - row * ROW_GAP });
+    }
   }
   return out;
 }
 
-/** The condition with the highest mean. */
-export function bestX(byX) {
-  let best = null, bm = -Infinity;
-  for (const [k, vals] of Object.entries(byX)) { const m = mean(vals); if (m != null && m > bm) { bm = m; best = Number(k); } }
-  return best;
+export const BALLS = [
+  { id: 'light-small', mass: 3, radius: 0.109, label: 'קל-קטן' },
+  { id: 'light-big', mass: 3, radius: 0.153, label: 'קל-ענק' },
+  { id: 'heavy-small', mass: 7, radius: 0.109, label: 'כבד-קטן' },
+  { id: 'heavy-big', mass: 7, radius: 0.153, label: 'כבד-ענק' },
+];
+
+/** Effective friction coefficient of each lane surface (rolling + sliding, lumped). */
+export const SURFACES = { ice: 0.01, oil: 0.04, dry: 0.08, carpet: 0.15 };
+export const GRAVITY = { earth: 9.8, moon: 1.62, mars: 3.71 };
+
+/** Deceleration from friction, μ·g. The same for every mass (Newton 2: F = μmg, a = F/m). */
+export function laneDecel(surface, g = GRAVITY.earth) {
+  return SURFACES[surface] * g;
 }
 
-/** n clean readings at x (rejection-sampled so no spurious outlier appears unless you plant one on purpose). */
-export function cleanValues(x, rng, n = 3) {
-  for (let tries = 0; tries < 30; tries++) {
-    const vals = Array.from({ length: n }, () => sampleTrial(x, rng));
-    if (!findOutliers({ [x]: vals }).length) return vals;
-  }
-  const v = Math.round(trueResponse(x) * 2) / 2;
-  return Array(n).fill(v);
+/** Speed after rolling `dist` metres; 0 if the ball stops first. */
+export function speedAfter(v0, dist, surface, g = GRAVITY.earth) {
+  const v2 = v0 * v0 - 2 * laneDecel(surface, g) * dist;
+  return v2 > 0 ? Math.sqrt(v2) : 0;
+}
+
+export function stopDistance(v0, surface, g = GRAVITY.earth) {
+  return (v0 * v0) / (2 * laneDecel(surface, g));
+}
+
+/** The lab push machine: the same force for the same time → v = F·t/m. */
+export function machineSpeed(mass, F = 120, t = 0.2) {
+  return (F * t) / mass;
+}
+
+// A hand throw also accelerates the arm, so mass matters less than on the machine:
+// the swing gives arm+ball about the same energy, ½(ARM+m)v², calibrated so a 5 kg ball leaves at hand speed.
+const ARM = 6, REF = 5;
+export const MAX_RELEASE = 10;
+
+export function handRelease(handSpeed, mass) {
+  return Math.min(MAX_RELEASE, handSpeed * Math.sqrt((ARM + REF) / (ARM + mass)));
+}
+
+/** Power-meter throw (accessibility / desktop): 0..1 → an equivalent hand speed of 3..9 m/s. */
+export function powerToHandSpeed(power) {
+  const p = Math.max(0, Math.min(1, power));
+  return 3 + 6 * p;
+}
+
+const SPIN_REF = 20, HOOK_K = 0.15;
+/** Sideways acceleration from spin. Friction does the turning: no friction, no hook. */
+export function hookAccel(surface, spin, g = GRAVITY.earth) {
+  const s = Math.max(-1, Math.min(1, spin / SPIN_REF));
+  return s * HOOK_K * SURFACES[surface] * g;
 }
