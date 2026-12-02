@@ -55,7 +55,8 @@ async function boot() {
   const color = COLORS[Math.floor(Math.random() * COLORS.length)];
   let lateNet = null, pendingLate = null;
   const netT0 = performance.now();
-  const netP = connectLane({ url: serverUrl(params), lane: laneNo, name, color, onLate: n => (lateNet ? lateNet(n) : (pendingLate = n)) });
+  let lateWake = null;
+  const netP = connectLane({ url: serverUrl(params), lane: laneNo, name, color, onLate: n => { lateWake?.(n); return lateNet ? lateNet(n) : (pendingLate = n); } });
   netP.then(() => { ctx.netMs = Math.round(performance.now() - netT0); });   // how long until online / solo was decided
   ctx.standing = placeStanding(engine, { x: 0, z: 1.0 });
   ctx.hall = buildHall(engine);
@@ -88,11 +89,17 @@ async function boot() {
   ctx.throws.onResult(r => { ctx.lastResult = r; });
 
   // the lane room on the server (or solo): the connection was started first thing in boot()
-  const net = await netP;
+  // building the scene can block the page for seconds, starving the handshake: give it another 3 s before going solo
+  let net = await netP;
+  if (!net && serverUrl(params)) net = pendingLate || await new Promise(r => { lateWake = r; setTimeout(() => r(null), 3000); });
+  if (net) pendingLate = null;
   ctx.avatars = createAvatars(engine, ui);
   const attach = n => {
-    if (ctx.session) {          // the server woke up after the game began solo: keep playing; say how to join
-      ui.subtitles.show('pinbot', 'השרת התעורר! כדי לשחק עם הקבוצה, רעננו את הדף.', 6000);
+    if (ctx.session) {          // the server woke up after the game began solo
+      if (ctx.session.state?.stage === 'lobby' && !ctx.engine.isXR()) {    // still at the door: join the group now
+        ui.subtitles.show('pinbot', 'השרת התעורר! מצטרפים לקבוצה…', 2500);
+        setTimeout(() => location.reload(), 2500);
+      } else ui.subtitles.show('pinbot', 'השרת התעורר! כדי לשחק עם הקבוצה, רעננו את הדף.', 6000);
       return;
     }
     ctx.net = n; ctx.netMode = 'online'; ctx.link = createLaneLink(ctx, n, ctx.avatars);
