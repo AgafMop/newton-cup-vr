@@ -6,7 +6,11 @@ import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { Server } from 'socket.io';
 import { createLanes } from './lanes.js';
-import { EV, validPose, validFrame, validJoin, validThrowId } from '../src/net/protocol.js';
+import { createGames } from './games.js';
+import { timingSafeEqual } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { EV, validPose, validFrame, validJoin, validThrowId, validPid } from '../src/net/protocol.js';
 
 const BALL_IDS = new Set(['light-small', 'light-big', 'heavy-small', 'heavy-big']);
 const room = n => `lane:${n}`;
@@ -27,33 +31,87 @@ function limiter(perSec) {
 const safe = fn => (...args) => { try { fn(...args); } catch (e) { console.error('handler error:', e?.message); } };
 const reply = cb => (typeof cb === 'function' ? cb : () => {});
 
-export function startServer({ port = Number(process.env.PORT) || 3000 } = {}) {
+const HERE = dirname(fileURLToPath(import.meta.url));
+
+function keyMatches(given, key) {
+  const a = Buffer.from(String(given ?? '')), b = Buffer.from(key);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export function startServer({ port = Number(process.env.PORT) || 3000, hostKey = process.env.HOST_KEY || 'party', delays } = {}) {
+  if (process.env.RENDER && hostKey.length < 12) throw new Error('HOST_KEY must be at least 12 characters on a public server');
   const origins = [
     ...(process.env.CLIENT_ORIGIN || '').split(',').map(s => s.trim()).filter(Boolean),
     'http://localhost:8080', 'http://localhost:8081',
   ];
   const app = express();
   app.get('/health', (_req, res) => res.type('text').send('ok'));
+  app.use('/host', express.static(join(HERE, 'hostPage')));
+  // the teacher page shares the pure game modules (task cards, stage names, the model) with the headsets
+  app.use('/src/game', express.static(join(HERE, '..', 'src', 'game')));
   const http = createServer(app);
   const io = new Server(http, { cors: { origin: origins }, maxHttpBufferSize: 64 * 1024 });
   const lanes = createLanes();
+  const online = new Set();
+  let hostTimer = null;
+  const pushHosts = () => {
+    if (hostTimer) return;
+    hostTimer = setTimeout(() => { hostTimer = null; io.to('hosts').emit(EV.HOST_STATE, games.snapshot()); }, 250);
+  };
+  const games = createGames({
+    delays,
+    onChange: (n, state) => { io.to(room(n)).emit(EV.GAME_STATE, { state, host: games.hostOf(n) }); pushHosts(); },
+  });
 
   const publicPeers = n => lanes.peers(n).map(m => ({ id: m.id, name: m.name, color: m.color }));
 
   io.on('connection', socket => {
-    const id = randomUUID();
-    const poseOk = limiter(20), frameOk = limiter(40);
+    let id = randomUUID();
+    const poseOk = limiter(20), frameOk = limiter(40), actOk = limiter(12);
+    let isHost = false;
     let laneNo = null, ball = null;
 
     socket.on(EV.JOIN, safe((data, cb) => {
       cb = reply(cb);
       if (laneNo !== null || !validJoin(data)) return cb({ ok: false, reason: 'invalid' });
+      // keep the player's id across reconnects (refresh, headset sleep) unless it's in use right now
+      if (validPid(data.pid) && !online.has(data.pid)) id = data.pid;
       const r = lanes.join(data.lane, { id, name: data.name.trim(), color: data.color });
       if (!r.ok) return cb(r);
+      online.add(id);
       laneNo = data.lane;
       socket.join(room(laneNo));
-      cb({ ok: true, id, peers: publicPeers(laneNo) });
+      games.join(laneNo, { id, name: data.name.trim(), color: data.color });
+      cb({ ok: true, id, peers: publicPeers(laneNo), game: games.lane(laneNo).game.state, host: games.hostOf(laneNo) });
       socket.to(room(laneNo)).emit(EV.PEERS, publicPeers(laneNo));
+    }));
+
+    socket.on(EV.GAME_ACT, safe((action, cb) => {
+      cb = reply(cb);
+      if (laneNo === null || !actOk() || !action || typeof action !== 'object') return cb({ ok: false });
+      cb({ ok: games.act(laneNo, id, action).ok });
+    }));
+
+    // a duel: the other duelist's release goes to the duel's authority headset
+    socket.on(EV.DUEL_RELEASE, safe(data => {
+      if (laneNo === null || !data || typeof data !== 'object') return;
+      const num = v => Number.isFinite(v);
+      if (!['x', 'y', 'z'].every(k => num(data.pos?.[k]) && num(data.vel?.[k])) || !BALL_IDS.has(data.ball)) return;
+      socket.to(room(laneNo)).emit(EV.DUEL_RELEASE, { id, ball: data.ball, pos: data.pos, vel: data.vel, spin: num(data.spin) ? data.spin : 0 });
+    }));
+
+    // the teacher
+    socket.on(EV.HOST_HELLO, safe((key, cb) => {
+      cb = reply(cb);
+      if (!keyMatches(key, hostKey)) return cb({ ok: false });
+      isHost = true; socket.join('hosts');
+      cb({ ok: true, lanes: games.snapshot() });
+    }));
+    socket.on(EV.HOST_CMD, safe(data => {
+      if (!isHost || !data) return;
+      if (['next', 'eyes', 'restart'].includes(data.cmd)) games.teacher(data.cmd, data.arg);
+      if (data.cmd === 'stage' && typeof data.arg === 'string') games.teacher('stage', data.arg);
+      pushHosts();
     }));
 
     socket.on(EV.POSE, safe(pose => {
@@ -88,6 +146,8 @@ export function startServer({ port = Number(process.env.PORT) || 3000 } = {}) {
     socket.on('disconnect', safe(() => {
       const { lane, cancelledThrow } = lanes.leave(id);
       if (lane === null) return;
+      online.delete(id);
+      games.leave(lane, id);
       if (cancelledThrow) io.to(room(lane)).emit(EV.T_CANCEL, { id, throwId: cancelledThrow });
       io.to(room(lane)).emit(EV.PEERS, publicPeers(lane));
     }));
@@ -96,7 +156,7 @@ export function startServer({ port = Number(process.env.PORT) || 3000 } = {}) {
   return new Promise(resolve => {
     http.listen(port, () => {
       const actual = http.address().port;
-      resolve({ port: actual, close: () => new Promise(r => { io.close(); http.close(() => r()); }) });
+      resolve({ port: actual, close: () => new Promise(r => { games.destroy(); clearTimeout(hostTimer); io.close(); http.close(() => r()); }) });
     });
   });
 }

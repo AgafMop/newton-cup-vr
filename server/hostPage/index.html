@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>גביע ניוטון — מסך המורה</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="host.css">
+</head>
+<body>
+<header>
+  <h1>גביע ניוטון <span>· מסך המורה</span></h1>
+  <div id="stageName"></div>
+</header>
+<section id="login">
+  <p>הקלידו את קוד המורה כדי לנהל את השיעור.</p>
+  <form id="loginForm"><input id="key" type="password" autocomplete="off" aria-label="קוד מורה"><button type="submit">כניסה</button></form>
+  <p id="loginErr" hidden>הקוד לא נכון.</p>
+</section>
+<main id="app" hidden>
+  <section id="task" aria-live="polite"></section>
+  <section id="lanes"></section>
+  <section id="graphBox"><h2 id="graphTitle">גרף הכיתה</h2><canvas id="graph" width="900" height="420"></canvas></section>
+</main>
+<footer id="controls" hidden>
+  <button id="next" type="button">השלב הבא ⏭</button>
+  <button id="eyes" type="button">עיניים אליי 👀</button>
+  <button id="restart" type="button" class="quiet">מההתחלה ↺</button>
+</footer>
+<script src="/socket.io/socket.io.min.js"></script>  <!-- served by our own server -->
+<script type="module" src="host.js"></script>
+</body>
+</html>

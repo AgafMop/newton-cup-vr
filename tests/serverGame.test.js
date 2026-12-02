@@ -1,0 +1,91 @@
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { io as connect } from 'socket.io-client';
+import { startServer } from '../server/index.js';
+import { EV } from '../src/net/protocol.js';
+
+const srv = await startServer({ port: 0, hostKey: 'test-key-123456', delays: { result: 20, stageDone: 20, bot: 10 } });
+const url = `http://localhost:${srv.port}`;
+const open = [];
+after(async () => { open.forEach(s => s.close()); await srv.close(); });
+
+const client = () => { const s = connect(url, { transports: ['websocket'], forceNew: true }); open.push(s); return s; };
+const ack = (s, ev, data) => new Promise(r => s.emit(ev, data, r));
+const join = (s, lane, name, pid) => ack(s, EV.JOIN, { lane, name, color: '#3366ff', pid });
+const wait = ms => new Promise(r => setTimeout(r, ms));
+function latest(s) { const box = { state: null, host: null }; s.on(EV.GAME_STATE, d => { box.state = d.state; box.host = d.host; }); return box; }
+async function until(fn, ms = 4000) { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) throw new Error('timeout'); await wait(10); } }
+
+test('a lone player gets two bots; a second human sends them away', async () => {
+  const a = client(), box = latest(a);
+  const ja = await join(a, 1, 'A');
+  assert.equal(ja.ok, true);
+  assert.ok(ja.game);
+  await until(() => box.state?.players.filter(p => p.bot).length === 2);
+  const b = client();
+  await join(b, 1, 'B');
+  await until(() => box.state.players.filter(p => p.bot).length === 0);
+  assert.equal(box.host, ja.id, 'the first human hosts the lane');
+  a.close(); b.close();
+});
+
+test('game actions are stamped with the sender; teacher-only actions are refused', async () => {
+  const a = client(), box = latest(a);
+  const ja = await join(a, 2, 'A');
+  assert.equal((await ack(a, EV.GAME_ACT, { type: 'next' })).ok, false);
+  assert.equal((await ack(a, EV.GAME_ACT, { type: 'ready', by: 'someone-else' })).ok, true);
+  await until(() => box.state?.stage === 'warmup');
+  assert.equal(box.state.warmup.turn, ja.id);
+  a.close();
+});
+
+test('the lane host may act for a bot (its throw), and `as` a human is ignored', async () => {
+  const a = client(), box = latest(a);
+  const ja = await join(a, 3, 'A');
+  await ack(a, EV.GAME_ACT, { type: 'ready' });
+  await until(() => box.state?.stage === 'warmup');
+  await ack(a, EV.GAME_ACT, { type: 'throwStart' });
+  await ack(a, EV.GAME_ACT, { type: 'throwResult', pinsDown: [1, 2, 3], ball: 'heavy-small', gates: {} });
+  await until(() => box.state.warmup.phase === 'bet' && box.state.warmup.turn !== ja.id);
+  const bot = box.state.warmup.turn;
+  assert.ok(box.state.players.find(p => p.id === bot).bot);
+  assert.equal((await ack(a, EV.GAME_ACT, { type: 'throwStart', as: 'not-a-bot' })).ok, false);
+  assert.equal((await ack(a, EV.GAME_ACT, { type: 'throwStart', as: bot })).ok, true);
+  a.close();
+});
+
+test('the teacher: wrong key refused; next and eyes reach every lane', async () => {
+  const a = client(), b = client(), boxA = latest(a), boxB = latest(b);
+  await join(a, 4, 'A'); await join(b, 5, 'B');
+  const t = client();
+  assert.equal((await ack(t, EV.HOST_HELLO, 'nope')).ok, false);
+  const hi = await ack(t, EV.HOST_HELLO, 'test-key-123456');
+  assert.equal(hi.ok, true);
+  t.emit(EV.HOST_CMD, { cmd: 'next' });
+  await until(() => boxA.state?.stage === 'warmup' && boxB.state?.stage === 'warmup');
+  t.emit(EV.HOST_CMD, { cmd: 'eyes', arg: true });
+  await until(() => boxA.state.eyes && boxB.state.eyes);
+  const snap = await new Promise(r => t.once(EV.HOST_STATE, r));
+  assert.ok(snap.some(l => l.lane === 4) && snap.some(l => l.lane === 5));
+  a.close(); b.close(); t.close();
+});
+
+test('the same player id after a reconnect is the same player', async () => {
+  const a = client();
+  const ja = await join(a, 6, 'A', 'pid-abcdef-1');
+  assert.equal(ja.id, 'pid-abcdef-1');
+  a.close();
+  await wait(100);
+  const a2 = client(), box = latest(a2);
+  const j2 = await join(a2, 6, 'A', 'pid-abcdef-1');
+  assert.equal(j2.id, 'pid-abcdef-1');
+  assert.equal(j2.game.players.filter(p => !p.bot).length, 1);
+  assert.equal(j2.game.players.find(p => p.id === 'pid-abcdef-1').connected, true);
+  a2.close();
+});
+
+test('the teacher page is served', async () => {
+  const r = await fetch(`${url}/host/`);
+  assert.equal(r.status, 200);
+  assert.match(await r.text(), /גביע ניוטון/);
+});
