@@ -1,0 +1,62 @@
+// Holding and releasing a ball, pure math (no three). The ball is not glued to the hand: a spring with a
+// capped force pulls it along, so a heavy ball lags behind (Newton 2, felt in the hand).
+import { handRelease } from './model.js';
+
+export const HOLD = { k: 1200, c: 90, fMax: 260 };   // N/m, N·s/m, N — tuned in the headset later
+const SUB = 1 / 240;                                  // integration substep (s)
+
+/** One frame of the held ball. s = {p, v}; returns a new state. */
+export function holdStep(s, handPos, handVel, mass, dt, g = 9.8) {
+  let p = { ...s.p }, v = { ...s.v };
+  const n = Math.max(1, Math.ceil(dt / SUB)), h = dt / n;
+  for (let i = 0; i < n; i++) {
+    let fx = HOLD.k * (handPos.x - p.x) + HOLD.c * (handVel.x - v.x);
+    let fy = HOLD.k * (handPos.y - p.y) + HOLD.c * (handVel.y - v.y);
+    let fz = HOLD.k * (handPos.z - p.z) + HOLD.c * (handVel.z - v.z);
+    const f = Math.hypot(fx, fy, fz);
+    if (f > HOLD.fMax) { const k = HOLD.fMax / f; fx *= k; fy *= k; fz *= k; }
+    v = { x: v.x + (fx / mass) * h, y: v.y + (fy / mass - g) * h, z: v.z + (fz / mass) * h };
+    p = { x: p.x + v.x * h, y: p.y + v.y * h, z: p.z + v.z * h };
+  }
+  return { p, v };
+}
+
+/** Average velocity over the last `windowMs` of pushed positions. */
+export function createVelocityTracker(windowMs = 80) {
+  const buf = [];
+  return {
+    push(tMs, pos) {
+      buf.push({ t: tMs, x: pos.x, y: pos.y, z: pos.z });
+      while (buf.length > 2 && buf[buf.length - 1].t - buf[1].t >= windowMs) buf.shift();
+    },
+    velocity() {
+      if (buf.length < 2) return { x: 0, y: 0, z: 0 };
+      const a = buf[0], b = buf[buf.length - 1], dt = (b.t - a.t) / 1000;
+      if (dt <= 0) return { x: 0, y: 0, z: 0 };
+      return { x: (b.x - a.x) / dt, y: (b.y - a.y) / dt, z: (b.z - a.z) / dt };
+    },
+    clear() { buf.length = 0; },
+  };
+}
+
+const MIN_THROW = 1.0, LOFT = 0.35;
+/** What a release was: a let-go (drop), a ball thrown too high (lofted), or a throw. */
+export function classifyRelease(ballVel, ballPos, radius) {
+  const speed = Math.hypot(ballVel.x, ballVel.z);
+  if (speed < MIN_THROW || ballVel.z >= 0) return { kind: 'drop', speed };
+  if (ballPos.y - radius > LOFT) return { kind: 'lofted', speed };
+  return { kind: 'throw', speed };
+}
+
+/** Launch velocity: where the ball was heading (horizontally), as fast as the hand model allows. */
+export function releaseVelocity(ballVel, handSpeed, mass) {
+  const h = Math.hypot(ballVel.x, ballVel.z) || 1;
+  const s = handRelease(handSpeed, mass);
+  return { x: (ballVel.x / h) * s, y: 0, z: (ballVel.z / h) * s };
+}
+
+/** Spin (rad/s) = the wrist's angular velocity around the throw direction. */
+export function spinFromAngular(angVel, dir) {
+  const n = Math.hypot(dir.x, dir.y, dir.z) || 1;
+  return (angVel.x * dir.x + angVel.y * dir.y + angVel.z * dir.z) / n;
+}
