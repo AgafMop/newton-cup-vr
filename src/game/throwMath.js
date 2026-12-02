@@ -39,7 +39,7 @@ export function createVelocityTracker(windowMs = 80) {
   };
 }
 
-const MIN_THROW = 1.0, LOFT = 0.35;
+const MIN_THROW = 1.0, LOFT = 0.9;     // ball bottom above the floor: standing players release near the hip
 /** What a release was: a let-go (drop), a ball thrown too high (lofted), or a throw. */
 export function classifyRelease(ballVel, ballPos, radius) {
   const speed = Math.hypot(ballVel.x, ballVel.z);

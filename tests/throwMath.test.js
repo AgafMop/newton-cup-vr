@@ -56,7 +56,9 @@ test('classifyRelease: backward or slow is a drop, high is lofted, else a throw'
   assert.equal(classifyRelease({ x: 0, y: 0, z: 2 }, low, 0.109).kind, 'drop');
   assert.equal(classifyRelease({ x: 0, y: 0, z: -0.5 }, low, 0.109).kind, 'drop');
   assert.equal(classifyRelease({ x: 0, y: 0, z: -6 }, low, 0.109).kind, 'throw');
-  assert.equal(classifyRelease({ x: 0, y: 0, z: -6 }, { x: 0, y: 0.6, z: 0 }, 0.109).kind, 'lofted');
+  // standing students release around knee-to-hip height: that is a normal throw; overhand (ball bottom > 0.9 m) is lofted
+  assert.equal(classifyRelease({ x: 0, y: 0, z: -6 }, { x: 0, y: 0.75, z: 0 }, 0.109).kind, 'throw');
+  assert.equal(classifyRelease({ x: 0, y: 0, z: -6 }, { x: 0, y: 1.1, z: 0 }, 0.109).kind, 'lofted');
   assert.equal(classifyRelease({ x: 0, y: 0, z: -6 }, low, 0.109).speed, 6);
 });
 

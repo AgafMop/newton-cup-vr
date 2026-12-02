@@ -36,10 +36,11 @@ export function createEngine(el) {
 
   const frameFns = new Set(), afterFns = new Set();
   const clock = new THREE.Clock();
+  let draw = null;                      // optional custom draw (PC post-processing); never in XR
   renderer.setAnimationLoop(() => {
     const dt = Math.min(0.05, clock.getDelta());
     for (const fn of frameFns) fn(dt);
-    renderer.render(scene, camera);
+    if (draw && !renderer.xr.isPresenting) draw(dt); else renderer.render(scene, camera);
     for (const fn of afterFns) fn();
   });
 
@@ -49,6 +50,8 @@ export function createEngine(el) {
     /** Runs right after each render (the canvas still holds the frame). */
     onAfterRender(fn) { afterFns.add(fn); return () => afterFns.delete(fn); },
     isXR: () => renderer.xr.isPresenting,
+    /** Replace the plain render with fn(dt) on desktop (null = plain). */
+    setDraw(fn) { draw = fn; },
     /** Animate the fade sphere to opacity `to` (0 clear, 1 black). */
     fade(to, ms = 250) {
       fadeMesh.visible = true;
