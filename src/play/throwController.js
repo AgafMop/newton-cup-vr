@@ -226,7 +226,7 @@ export function createThrowController(ctx) {
 
   function updateFlight(dt) {
     const f = flight;
-    const k = (ctx.timeScale ?? 1) * (ctx.auto ? 3 : 1);      // slow motion (duel collision) / fast-forward in tests
+    const k = (ctx.timeScale ?? 1) * (ctx.auto ? 8 : 1);      // slow motion (duel collision) / fast-forward in tests
     sim.step(dt * k); f.t += dt * k;
     const s = sim.state();
     lane.applyState(s, f.id);

@@ -22,7 +22,7 @@ async function shot(ctx, mass, slowmo) {
   engine.scene.add(ball);
   sim.launch({ ball: { mass, radius: R }, pos: { x: 0.06, y: R, z: -0.3 }, vel: { x: 0, y: 0, z: -LAB3_SPEED } });
   let before = null, after = null, arrows = null, slow = 0;
-  const speedUp = ctx.auto ? 3 : 1;
+  const speedUp = ctx.auto ? 10 : 1;
   await new Promise(res => {
     const off = engine.onFrame(dt => {
       const z0 = sim.state()[2];

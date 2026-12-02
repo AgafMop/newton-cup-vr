@@ -170,7 +170,7 @@ export function createLaneSim(R, { surface = 'oil', g = GRAVITY.earth, pinMass =
   }
 
   function step(dt) {
-    acc += Math.min(dt, 0.1);
+    acc += Math.min(dt, 0.5);                 // up to 60 substeps a frame (fast-forward in tests)
     while (acc >= STEP) {
       acc -= STEP;
       modelStep();

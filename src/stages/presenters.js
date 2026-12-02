@@ -103,7 +103,14 @@ function turnView(stage) {
             const key = `${stage}:${st.version}`;
             if (ctx.auto && t.phase === 'bet' && myTurnKey !== `${stage}:${t.turn}:${Object.keys(t.thrown || t.done || {}).length}`) {
               myTurnKey = `${stage}:${t.turn}:${Object.keys(t.thrown || t.done || {}).length}`;
-              setTimeout(() => ctx.throws.throwPower(0.8, 'heavy-small', 0), 400);
+              // the lane may still be resetting from the last throw: try again until it's thrown
+              const attempt = async () => {
+                const now = session.state[stage];
+                if (session.state.stage !== stage || now?.turn !== me || now.phase !== 'bet') return;
+                const r = await ctx.throws.throwPower(0.8, 'heavy-small', 0);
+                if (r?.kind === 'busy' || r?.kind === 'refused') setTimeout(attempt, 800);
+              };
+              setTimeout(attempt, 400);
             }
             return key;
           }
