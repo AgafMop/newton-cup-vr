@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>גביע ניוטון — מעבדת VR</title>
+<meta name="description" content="באולינג־מעבדה בחוקי ניוטון: זורקים, מודדים, ומתחרים.">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<meta name="theme-color" content="#0c1a24">
+<!-- link preview (WhatsApp / social / LMS): og.jpg = 1200×630 screenshot from the game (Playwright) -->
+<meta property="og:type" content="website">
+<meta property="og:locale" content="he_IL">
+<meta property="og:title" content="גביע ניוטון">
+<meta property="og:description" content="באולינג־מעבדה בחוקי ניוטון: זורקים, מודדים, ומתחרים.">
+<meta property="og:url" content="{{PAGES_URL}}">
+<meta property="og:image" content="{{PAGES_URL}}assets/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&display=swap">
+<style>
+  :root { --bg:#0b0f18; --ink:#eef2f8; --muted:#aeb9cc; --accent:#e8643a; --oxy:#3cc4bc; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--ink); font:16px/1.5 Heebo, "Segoe UI", sans-serif; overflow:hidden; }
+  canvas { display:block; }
+  #boot { position:fixed; inset:0; z-index:10; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; text-align:center; padding:24px 16px;
+    background:radial-gradient(ellipse at 50% 80%, rgba(170,70,30,.55), rgba(11,15,24,.97) 70%); }
+  #boot h1 { margin:0; font-size:clamp(36px,8vw,64px); font-weight:800; line-height:1; }
+  #boot p { margin:0; max-width:560px; color:var(--muted); }
+  .row { display:flex; gap:12px; flex-wrap:wrap; justify-content:center; }
+  .btn { font:700 18px Heebo, sans-serif; border:0; border-radius:12px; padding:14px 28px; cursor:pointer; background:var(--accent); color:#fff; }
+  .btn.alt { background:#16233a; border:1px solid #3a4c6a; }
+  .btn:disabled { opacity:.5; cursor:wait; }
+  .btn:focus-visible { outline:3px solid var(--oxy); outline-offset:3px; }
+  #hint { position:fixed; bottom:14px; left:50%; transform:translateX(-50%); z-index:5; background:rgba(11,15,24,.75); color:var(--muted); font-size:13px; padding:6px 14px; border-radius:999px; white-space:nowrap; pointer-events:none; }
+  #cross { position:fixed; left:50%; top:50%; width:6px; height:6px; margin:-3px 0 0 -3px; border-radius:50%; background:#fff; box-shadow:0 0 0 2px rgba(0,0,0,.4); z-index:5; display:none; }
+  body.locked #cross { display:block; }
+  #sub { position:fixed; bottom:56px; left:50%; transform:translateX(-50%); z-index:6; max-width:min(760px, calc(100% - 32px)); background:rgba(8,12,20,.86); color:var(--ink);
+    font-size:20px; line-height:1.45; padding:10px 18px; border-radius:14px; text-align:right; pointer-events:none; }
+  #meter { position:fixed; top:14px; right:14px; z-index:6; background:rgba(8,12,20,.86); border-radius:12px; padding:8px 14px; min-width:150px; direction:ltr; font-weight:700; color:var(--oxy); pointer-events:none; }
+  #meter b { font-size:22px; margin-left:6px; } #meter span { font-size:14px; }
+  #meter .bar { height:6px; background:#2a3a55; border-radius:3px; margin-top:6px; overflow:hidden; } #meter .bar i { display:block; height:100%; background:var(--accent); }
+  #meter.low { color:#e85a4f; } #meter.low .bar i { background:#e85a4f; }
+  [hidden] { display:none !important; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+  "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/+esm",
+  "socket.io-client": "https://cdn.jsdelivr.net/npm/socket.io-client@4.8.4/+esm"
+} }
+</script>
+</head>
+<body>
+<div id="boot">
+  <h1>גביע ניוטון</h1>
+  <p>באולינג־מעבדה בחוקי ניוטון: זורקים, מודדים, ומתחרים.</p>
+  <div class="row">
+    <button class="btn" id="enterVR" type="button" hidden>כניסה במשקפי VR</button>
+    <button class="btn alt" id="enter" type="button" disabled>טוען…</button>
+  </div>
+  <p id="resumeNote" hidden style="color:var(--oxy)">נמצאה שמירה. <a href="?fresh" style="color:var(--muted)">להתחיל מחדש</a></p>
+  <p style="font-size:13px">במחשב: גוררים כדי להסתכל, W A S D לתזוזה, לחיצה לבחירה, מספרים לקפיצה בין תחנות.</p>
+</div>
+<div id="hint" hidden></div>
+<div id="cross"></div>
+<div id="sub" hidden></div>
+<div id="meter" hidden><span>O₂</span><b></b><div class="bar"><i style="width:100%"></i></div></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
