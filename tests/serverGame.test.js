@@ -123,3 +123,15 @@ test('the teacher page is served', async () => {
   assert.equal(r.status, 200);
   assert.match(await r.text(), /גביע ניוטון/);
 });
+
+test('a headset that comes back while its old socket is still open takes its own place (the ghost is retired)', async () => {
+  const a = client();
+  const j1 = await join(a, 4, 'A', 'secret-ghost-77');
+  const gone = new Promise(r => a.once('disconnect', r));
+  const a2 = client();
+  const j2 = await join(a2, 4, 'A', 'secret-ghost-77');
+  await gone;
+  assert.equal(j2.id, j1.id);
+  assert.equal(j2.game.players.filter(p => !p.bot && p.id === j1.id).length, 1);
+  a2.close();
+});
