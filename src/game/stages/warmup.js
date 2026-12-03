@@ -31,7 +31,7 @@ export const warmup = {
   },
   onIdle(state, ctx) {              // a turn nobody takes: skip it (counts as thrown)
     const st = state.warmup; if (!st || !['bet', 'rolling'].includes(st.phase) || !st.turn) return false;
-    st.done[st.turn] = THROWS_EACH;
+    st.done[st.turn] = (st.done[st.turn] || 0) + 1;      // this throw is skipped, not the player's next one
     st.turn = nextTurn(st, ctx, st.turn); st.bets = {};
     st.phase = st.turn ? 'bet' : afterThrows(ctx);
     return true;

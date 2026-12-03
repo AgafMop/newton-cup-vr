@@ -85,3 +85,25 @@ test('M3: unknown confidence and reasons are not stored', () => {
   g.act({ type: 'bet', by: 'b', band: 'high', conf: 'x'.repeat(5000) });
   assert.equal(g.state.warmup.bets.b.conf, 'guess');
 });
+
+test('idle: never while the teacher has "eyes on me", never in a lane with one human, and only one throw is skipped', async () => {
+  const mk = humans => {
+    const g = createLaneGame({ seed: 1 });
+    const d = createDriver(g, { delays: { ...fast, idle: 30 } });
+    humans.forEach(id => d.act({ type: 'join', id, name: id, color: '#ffffff' }));
+    d.act({ type: 'goto', stage: 'warmup' });
+    return { g, d };
+  };
+  const solo = mk(['a']);
+  await wait(120);
+  assert.equal(solo.g.state.warmup.turn, 'a', 'solo: no skip');
+  solo.d.destroy();
+  const eyes = mk(['a', 'b']);
+  eyes.d.act({ type: 'eyes', on: true });
+  await wait(120);
+  assert.equal(eyes.g.state.warmup.turn, 'a', 'eyes on: no skip');
+  eyes.d.act({ type: 'eyes', on: false });
+  await until(() => eyes.g.state.warmup.turn === 'b');
+  assert.equal(eyes.g.state.warmup.done.a, 1, 'one throw skipped, not both');
+  eyes.d.destroy();
+});

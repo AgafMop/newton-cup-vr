@@ -44,7 +44,13 @@ export function createDriver(game, { onChange = () => {}, delays = DELAYS, rand 
   // nothing happened for a long time (a turn nobody takes, a machine nobody presses): the stage moves itself along
   function armIdle() {
     clearTimeout(tIdle);
-    tIdle = setTimeout(() => { tIdle = null; if (game.state.players.some(p => !p.bot && p.connected)) act({ type: 'idle' }); }, idleMs);
+    tIdle = setTimeout(() => {
+      tIdle = null;
+      const s = game.state;
+      // never while the teacher talks ("eyes on me"), never for a lone player (they're the only one waiting)
+      if (s.eyes || s.players.filter(p => !p.bot && p.connected).length < 2) return armIdle();
+      act({ type: 'idle' });
+    }, idleMs);
   }
 
   armIdle();

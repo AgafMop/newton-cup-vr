@@ -143,6 +143,6 @@ export function createDuelPlay(ctx, session) {
         started = key; go = true; say('זרוק!', 1200);
       }
     },
-    reset() { started = null; go = false; partner?.mesh.removeFromParent(); partner = null; arrows?.dispose(); arrows = null; ctx.timeScale = 1; clearTimeout(slowTimer); big.mesh.visible = false; session.allowThrow = null; },
+    reset() { started = null; go = false; partner?.mesh.removeFromParent(); partner = null; arrows?.dispose(); arrows = null; ctx.timeScale = 1; clearTimeout(slowTimer); big.mesh.visible = false; },
   };
 }

@@ -96,7 +96,8 @@ async function boot() {
   ctx.avatars = createAvatars(engine, ui);
   const attach = n => {
     if (ctx.session) {          // the server woke up after the game began solo
-      if (ctx.session.state?.stage === 'lobby' && !ctx.engine.isXR()) {    // still at the door: join the group now
+      let reloaded = false; try { reloaded = !!sessionStorage.getItem('nc.lateReload'); sessionStorage.setItem('nc.lateReload', '1'); } catch { /* */ }
+      if (!reloaded && ctx.session.state?.stage === 'lobby' && !ctx.engine.isXR()) {    // still at the door: join the group now (once per tab)
         ui.subtitles.show('pinbot', 'השרת התעורר! מצטרפים לקבוצה…', 2500);
         setTimeout(() => location.reload(), 2500);
       } else ui.subtitles.show('pinbot', 'השרת התעורר! כדי לשחק עם הקבוצה, רעננו את הדף.', 6000);
