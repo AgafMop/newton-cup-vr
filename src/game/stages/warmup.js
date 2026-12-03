@@ -1,5 +1,5 @@
 // Warm-up: two throws each, in turn. While one throws, the others bet how many pins will fall, and how sure they are.
-import { BANDS, betPoints, bandOf } from '../scoring.js';
+import { BANDS, betPoints, bandOf, confOf } from '../scoring.js';
 
 export const THROWS_EACH = 2;
 
@@ -29,6 +29,13 @@ export const warmup = {
     if (!st.order.includes(p.id)) st.order.push(p.id);
     if (st.phase === 'done') { st.turn = nextTurn(st, ctx); if (st.turn) { st.phase = 'bet'; st.bets = {}; } }
   },
+  onIdle(state, ctx) {              // a turn nobody takes: skip it (counts as thrown)
+    const st = state.warmup; if (!st || !['bet', 'rolling'].includes(st.phase) || !st.turn) return false;
+    st.done[st.turn] = THROWS_EACH;
+    st.turn = nextTurn(st, ctx, st.turn); st.bets = {};
+    st.phase = st.turn ? 'bet' : afterThrows(ctx);
+    return true;
+  },
   onLeave(state, ctx, p) {
     const st = state.warmup; if (!st) return;
     if (st.phase === 'reflect') { if (ctx.humans().every(h => st.reflect[h.id])) st.phase = 'done'; return; }
@@ -41,7 +48,7 @@ export const warmup = {
     const st = state.warmup; if (!st) return false;
     if (a.type === 'bet') {
       if (st.phase !== 'bet' || a.by === st.turn || !BANDS[a.band] || !ctx.player(a.by)) return false;
-      st.bets[a.by] = { band: a.band, conf: ['sure', 'think', 'guess'].includes(a.conf) ? a.conf : 'guess' };
+      st.bets[a.by] = { band: a.band, conf: confOf(a.conf) };
       return true;
     }
     if (a.type === 'throwStart') {

@@ -1,6 +1,6 @@
 // The tournament: rounds with a challenge card each; every player throws once per card, choosing a ball from the
 // rack (light/heavy, small/huge); the others bet as in the warm-up. "Which ball is best FOR THIS CARD?"
-import { BANDS, betPoints, bandOf } from '../scoring.js';
+import { BANDS, betPoints, bandOf, confOf } from '../scoring.js';
 
 export const CARDS = {
   ice: { surface: 'ice', title: 'מסלול קרח', line: 'אין כמעט חיכוך: הכדור לא מאט ולא מתעקל.' },
@@ -32,6 +32,17 @@ export const tournament = {
     state.tournament = { cards, round: 0, order: ctx.active().map(p => p.id), thrown: {}, turn: null, phase: 'bet', bets: {}, last: null, throws: [] };
     startRound(state.tournament, ctx);
   },
+  onJoin(state, ctx, p) {
+    const st = state.tournament; if (!st || st.order.includes(p.id)) return;
+    st.order.push(p.id);
+  },
+  onIdle(state, ctx) {              // a turn nobody takes: skip it
+    const st = state.tournament; if (!st || !['bet', 'rolling'].includes(st.phase) || !st.turn) return false;
+    st.thrown[`${st.round}:${st.turn}`] = true;
+    st.turn = nextTurn(st, ctx, st.turn); st.bets = {};
+    if (st.turn) st.phase = 'bet'; else tournament.endRound(st, ctx);
+    return true;
+  },
   onLeave(state, ctx, p) {
     const st = state.tournament; if (!st || st.turn !== p.id || st.phase === 'result') return;
     st.turn = nextTurn(st, ctx, p.id); st.bets = {};
@@ -46,7 +57,7 @@ export const tournament = {
     const st = state.tournament; if (!st) return false;
     if (a.type === 'bet') {
       if (st.phase !== 'bet' || a.by === st.turn || !BANDS[a.band] || !ctx.player(a.by)) return false;
-      st.bets[a.by] = { band: a.band, conf: a.conf || 'guess' }; return true;
+      st.bets[a.by] = { band: a.band, conf: confOf(a.conf) }; return true;
     }
     if (a.type === 'throwStart') { if (st.phase !== 'bet' || a.by !== st.turn) return false; st.phase = 'rolling'; return true; }
     if (a.type === 'throwCancel') { if (st.phase !== 'rolling' || a.by !== st.turn) return false; st.phase = 'bet'; return true; }

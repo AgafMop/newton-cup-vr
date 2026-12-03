@@ -45,6 +45,8 @@ export function connectLane({ url, lane, name, color, timeoutMs = 3000, onLate =
       },
       emit(ev, data) { if (socket.connected) socket.emit(ev, data); },
     };
+    // the game state arrives before the session exists (boot screen): keep the latest here, always
+    socket.on(EV.GAME_STATE, d => { net.game = d.state; net.host = d.host; });
     let settled = false, late = false, joinedOnce = false;
     const done = v => { if (!settled) { settled = true; resolve(v); } };
     const fail = setTimeout(() => { late = true; done(null); }, timeoutMs);

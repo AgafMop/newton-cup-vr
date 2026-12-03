@@ -3,14 +3,14 @@ import { createLaneGame } from '../src/game/laneGame.js';
 import { createDriver } from '../src/game/driver.js';
 
 // throwStart / throwResult / throwCancel are NOT here: throws reach the game only through the relay (one path)
-export const PLAYER_ACTIONS = new Set(['ready', 'bet', 'hypothesis', 'fairTest',
+export const PLAYER_ACTIONS = new Set(['ready', 'bet', 'reflect', 'hypothesis', 'fairTest',
   'machineRun', 'strike', 'keep', 'conclude', 'surfaceRun', 'predict', 'lab3Result', 'pick', 'duelStart', 'duelResult', 'sentence']);
 const BOT_NAMES = ['רובו-1', 'רובו-2'];
 const BOT_COLORS = ['#9aa7c7', '#c7b59a'];
 
 export function createGames({ onChange = () => {}, delays, autoStage = () => true } = {}) {
   const lanes = new Map();
-  let seq = 1;
+  let seq = 1, eyes = false;          // the teacher's curtain also covers lanes made later
 
   function lane(n) {
     if (!lanes.has(n)) {
@@ -18,6 +18,7 @@ export function createGames({ onChange = () => {}, delays, autoStage = () => tru
       const L = { n, game, driver: null };
       L.driver = createDriver(game, { delays, autoStage, onChange: (state, events) => onChange(n, state, events) });
       lanes.set(n, L);
+      if (eyes) L.driver.act({ type: 'eyes', on: true });
     }
     return lanes.get(n);
   }
@@ -75,11 +76,12 @@ export function createGames({ onChange = () => {}, delays, autoStage = () => tru
       }
       for (const L of lanes.values()) {
         if (cmd === 'next' && target) L.driver.act({ type: 'goto', stage: target });
-        if (cmd === 'eyes') L.driver.act({ type: 'eyes', on: !!arg });
+        if (cmd === 'eyes') { eyes = !!arg; L.driver.act({ type: 'eyes', on: eyes }); }
         if (cmd === 'stage') L.driver.act({ type: 'goto', stage: arg });
       }
       if (cmd === 'restart') {
-        for (const [n, L] of lanes) {
+        for (const n of [...lanes.keys()]) {          // a copy: the loop re-creates each lane
+          const L = lanes.get(n);
           const keep = L.game.state.players.filter(p => !p.bot);
           L.driver.destroy(); lanes.delete(n);
           for (const p of keep) { lane(n).driver.act({ type: 'join', id: p.id, name: p.name, color: p.color }); if (!p.connected) lane(n).driver.act({ type: 'leave', id: p.id }); }

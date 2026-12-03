@@ -7,4 +7,6 @@ export function betPoints(right, conf) {
   const c = CONF[conf] || CONF.guess;
   return right ? c[0] : c[1];
 }
+/** A known confidence level, or 'guess' (never store arbitrary client strings). */
+export const confOf = c => (['sure', 'think', 'guess'].includes(c) ? c : 'guess');
 export const bandOf = pins => (pins <= 3 ? 'low' : pins <= 7 ? 'mid' : 'high');

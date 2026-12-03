@@ -75,6 +75,8 @@ export function createChannels(ctx) {
     async close() {
       await tween(700, k => { dividers.position.y = -0.12 * k; }, ease.inOut);
       group.visible = false; labels.splice(0).forEach(l => l.dispose());
+      gauge.dispose(); group.removeFromParent();
+      group.traverse(o => { if (o.isMesh) o.geometry?.dispose(); });
     },
     setBar(bar) { gauge.redraw(bar); },
     /** Roll a lab ball down channel i: speed v0, on `surface`, mass for its size; gates at 2 m and 16 m. */

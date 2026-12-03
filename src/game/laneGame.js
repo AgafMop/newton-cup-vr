@@ -57,7 +57,7 @@ export function createLaneGame({ lane = 1, seed = 1, stages = STAGES } = {}) {
     switch (a.type) {
       case 'join': {
         let p = ctx.player(a.id);
-        if (p) { p.connected = true; ok = true; break; }
+        if (p) { p.connected = true; STAGE_DEFS[state.stage]?.onJoin?.(state, ctx, p, { rejoin: true }); ok = true; break; }
         if (!a.bot && state.players.filter(q => !q.bot).length >= 5) {
           // full: a newcomer takes the place of someone who left (never more than 5 human records)
           const stale = state.players.find(q => !q.bot && !q.connected);
@@ -96,6 +96,7 @@ export function createLaneGame({ lane = 1, seed = 1, stages = STAGES } = {}) {
         enter(a.stage); ok = true; break;
       }
       case 'eyes': state.eyes = !!a.on; ok = true; break;
+      case 'idle': ok = !!STAGE_DEFS[state.stage]?.onIdle?.(state, ctx); break;     // the driver: nothing happened for a long time
       case 'advance': {
         const def = STAGE_DEFS[state.stage];
         const r = def?.act?.(state, ctx, a);

@@ -1,3 +1,5 @@
+import { confOf } from '../scoring.js';
+
 // The duel, in one sentence: "both of you throw together at the same pins; whoever knocks more wins."
 // Pairs are made by the reducer; each picks a ball openly; the others bet who wins. One headset (the authority)
 // simulates both balls and reports the result.
@@ -54,7 +56,7 @@ export const duel = {
     }
     if (a.type === 'bet') {
       if (!['pick', 'ready'].includes(st.phase) || pair?.includes(a.by) || !pair?.includes(a.winner) || !ctx.player(a.by)) return false;
-      st.bets[a.by] = { winner: a.winner, conf: a.conf || 'guess' };
+      st.bets[a.by] = { winner: a.winner, conf: confOf(a.conf) };
       return true;
     }
     // only the duel's authority may start/report; a bot pair (authority null) only through the lane host (`host`
@@ -77,6 +79,14 @@ export const duel = {
     }
     if (a.type === 'advance' && st.phase === 'result') { st.idx++; begin(st, ctx); return true; }
     return false;
+  },
+  onIdle(state, ctx) {              // a duel that stalls: missing picks are made; a duel that never rolls is skipped
+    const st = state.duel; if (!st || st.phase === 'done' || st.phase === 'result') return false;
+    const pair = st.pairs[st.idx];
+    if (st.phase === 'pick' && pair) { for (const id of pair) st.picks[id] ||= 'heavy-small'; st.phase = 'ready'; return true; }
+    st.results.push({ pair, skipped: true });
+    st.idx++; begin(st, ctx);
+    return true;
   },
   skipFill(state) { if (state.duel) state.duel.phase = 'done'; },
   isDone: state => state.duel?.phase === 'done',

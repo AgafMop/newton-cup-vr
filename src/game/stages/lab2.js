@@ -2,6 +2,7 @@
 // carpet); the same machine ball (4 kg, 6 m/s) on each; two speed gates; how far it got; then the same ball with
 // spin: it hooks on wood and goes straight on ice. Numbers from the model + a little seeded noise.
 import { speedAfter, stopDistance, hookAccel, laneDecel, LANE } from '../model.js';
+import { confOf } from '../scoring.js';
 
 export const SURFACE_ORDER = ['ice', 'oil', 'dry', 'carpet'];
 const V0 = 6, GATE1 = 2, GATE2 = 16, SPIN = 20;
@@ -45,17 +46,29 @@ export const lab2 = {
       const left = L.assign[p.id].filter(s => !L.runs.some(r => r.surface === s));
       delete L.assign[p.id];
       const q = ctx.active()[0];
-      if (q) L.assign[q.id].push(...left);
+      if (q) (L.assign[q.id] ||= []).push(...left);       // a bot that came later has no entry yet
       if (SURFACE_ORDER.every(s => L.runs.some(r => r.surface === s))) L.phase = 'conclude';
     }
     if (L.phase === 'conclude' && ctx.humans().every(h => L.conclusions[h.id])) L.phase = 'done';
+  },
+  onJoin(state, ctx, p) {
+    const L = state.lab2; if (!L || L.phase !== 'measure') return;
+    const held = new Set(ctx.active().filter(q => q.id !== p.id).flatMap(q => L.assign[q.id] || []));
+    const orphan = SURFACE_ORDER.filter(s => !held.has(s) && !L.runs.some(r => r.surface === s) && !(L.assign[p.id] || []).includes(s));
+    if (orphan.length) (L.assign[p.id] ||= []).push(...orphan);
+  },
+  onIdle(state, ctx) {
+    const L = state.lab2; if (!L || L.phase !== 'measure') return false;
+    for (const s of SURFACE_ORDER) if (!L.runs.some(r => r.surface === s)) L.runs.push({ ...measure(ctx, s), by: null });
+    L.phase = 'conclude';
+    return true;
   },
   act(state, ctx, a) {
     const L = state.lab2; if (!L) return false;
     const p = ctx.player(a.by); if (!p) return false;
     if (a.type === 'hypothesis') {
       if (L.phase !== 'hypothesis' || L.hyp[a.by] || !['runs-out', 'friction', 'air'].includes(a.why)) return false;
-      L.hyp[a.by] = { why: a.why, conf: a.conf || 'guess' };
+      L.hyp[a.by] = { why: a.why, conf: confOf(a.conf) };
       lab2.maybeMeasure(state, ctx);
       return true;
     }

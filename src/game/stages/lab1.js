@@ -2,6 +2,7 @@
 // same force for the same time, 3 runs each → one run had a pressure drop (not the student's fault): strike it,
 // for the right reason → conclusion. Every number comes from the model (v = F·t/m) plus a little seeded noise.
 import { machineSpeed } from '../model.js';
+import { confOf } from '../scoring.js';
 
 export const LAB_MASSES = [2, 4, 6, 8];
 export const REPS = 3;
@@ -81,6 +82,23 @@ export const lab1 = {
   enter(state) {
     state.lab1 = { phase: 'hypothesis', hyp: {}, fair: {}, assign: {}, glitch: null, runs: [], decisions: {}, conclusions: {} };
   },
+  onJoin(state, ctx, p) {
+    const L = state.lab1; if (!L || L.phase !== 'measure') return;
+    // masses still to measure that no connected player holds (everyone had left) go to whoever comes in
+    const held = new Set(ctx.active().filter(q => q.id !== p.id).flatMap(q => L.assign[q.id] || []));
+    const orphan = LAB_MASSES.filter(m => !held.has(m) && L.runs.filter(r => r.mass === m && !r.redo).length < REPS && !(L.assign[p.id] || []).includes(m));
+    if (!orphan.length) return;
+    (L.assign[p.id] ||= []).push(...orphan);
+    for (const m of orphan) L.runs.filter(r => r.mass === m).forEach(r => { r.owner = p.id; });
+    if (L.glitch && orphan.includes(L.glitch.mass)) L.glitch.by = p.id;
+  },
+  onIdle(state, ctx) {              // the measuring stalled: one run for everyone who still has some
+    const L = state.lab1; if (!L || L.phase !== 'measure') return false;
+    let any = false;
+    for (const id of Object.keys(L.assign)) { const n = pendingOf(L, id); if (n) { addRun(state, ctx, id, id, n); any = true; } }
+    toReviewIfDone(state);
+    return any;
+  },
   onLeave(state, ctx, p) {
     const L = state.lab1; if (!L) return;
     if (L.phase === 'hypothesis') return lab1.maybeMeasure(state, ctx);
@@ -114,7 +132,7 @@ export const lab1 = {
     if (a.type === 'hypothesis') {
       if (L.phase !== 'hypothesis' || !p || L.hyp[a.by]) return false;
       if (!['up', 'down', 'same'].includes(a.dir) || !['up', 'down', 'flat'].includes(a.graph)) return false;
-      L.hyp[a.by] = { dir: a.dir, graph: a.graph, conf: a.conf || 'guess' };
+      L.hyp[a.by] = { dir: a.dir, graph: a.graph, conf: confOf(a.conf) };
       if (consistent(a.dir, a.graph)) ctx.award(a.by, 10, 'graph matches hypothesis');
       lab1.maybeMeasure(state, ctx);
       return true;
@@ -140,8 +158,9 @@ export const lab1 = {
       if (a.type === 'strike') {
         const row = L.runs.find(r => r.id === a.row);
         if (!row) return false;
-        L.decisions[a.by] = { strike: true, row: row.id, reason: a.reason };
-        if (row.glitch && a.reason === 'pressure') { ctx.award(a.by, 40, 'struck the bad reading, for the right reason'); ctx.badge(a.by, 'fair-judge'); }
+        const reason = ['pressure', 'dislike', 'small'].includes(a.reason) ? a.reason : 'other';
+        L.decisions[a.by] = { strike: true, row: row.id, reason };
+        if (row.glitch && reason === 'pressure') { ctx.award(a.by, 40, 'struck the bad reading, for the right reason'); ctx.badge(a.by, 'fair-judge'); }
         else ctx.award(a.by, -10, 'struck without a measured reason');
       } else L.decisions[a.by] = { strike: false };
       if (ctx.humans().every(h => L.decisions[h.id])) finishReview(state, ctx);

@@ -97,8 +97,7 @@ export function createDuelPlay(ctx, session) {
     if (!partner || !d || session.state.stage !== 'duel') return;
     const by = throws.sim.downBy();
     const pins = [by[partner.order[0]] ?? 0, by[partner.order[1]] ?? 0];      // in pair order
-    const as = d.authority === null ? undefined : undefined;
-    session.act({ type: 'duelResult', pinsA: pins[0], pinsB: pins[1], collided: throws.sim.collided, ...(as ? { as } : {}) });
+    session.act({ type: 'duelResult', pinsA: pins[0], pinsB: pins[1], collided: throws.sim.collided });   // a bot pair: the server marks the lane host
     const m = partner.mesh; partner = null;
     setTimeout(() => { m.removeFromParent(); arrows?.dispose(); arrows = null; }, ctx.auto ? 300 : 3500);
     ctx.lastDuel = { pins, collided: throws.sim.collided, res };
@@ -144,6 +143,6 @@ export function createDuelPlay(ctx, session) {
         started = key; go = true; say('זרוק!', 1200);
       }
     },
-    reset() { go = false; partner?.mesh.removeFromParent(); partner = null; arrows?.dispose(); arrows = null; ctx.timeScale = 1; clearTimeout(slowTimer); big.mesh.visible = false; session.allowThrow = null; },
+    reset() { started = null; go = false; partner?.mesh.removeFromParent(); partner = null; arrows?.dispose(); arrows = null; ctx.timeScale = 1; clearTimeout(slowTimer); big.mesh.visible = false; session.allowThrow = null; },
   };
 }

@@ -60,6 +60,7 @@ export function startServer({ port = Number(process.env.PORT) || 3000, hostKey =
   const io = new Server(http, { cors: { origin: origins }, maxHttpBufferSize: 64 * 1024 });
   const lanes = createLanes();
   const online = new Set();
+  const socketOf = new Map();          // player id -> its socket (to retire a ghost when the same player comes back)
   let hostTimer = null;
   const pushHosts = () => {
     if (hostTimer) return;
@@ -93,7 +94,7 @@ export function startServer({ port = Number(process.env.PORT) || 3000, hostKey =
 
   io.on('connection', socket => {
     let id = randomUUID();
-    const poseOk = limiter(20), frameOk = limiter(40), actOk = limiter(12);
+    const poseOk = limiter(20), frameOk = limiter(40), actOk = limiter(12), duelOk = limiter(2);
     let isHost = false, hostFails = 0;
     let laneNo = null, ball = null;
 
@@ -101,10 +102,15 @@ export function startServer({ port = Number(process.env.PORT) || 3000, hostKey =
       cb = reply(cb);
       if (laneNo !== null || !validJoin(data)) return cb({ ok: false, reason: 'invalid' });
       // keep the player's id across reconnects (refresh, headset sleep) unless it's in use right now
-      if (validPid(data.pid) && !online.has(publicId(data.pid))) id = publicId(data.pid);
+      if (validPid(data.pid)) {
+        const pid = publicId(data.pid);
+        // the same player again (refresh, a headset that slept): the old socket is a ghost — retire it, take its place
+        if (online.has(pid)) { const ghost = socketOf.get(pid); if (ghost && ghost !== socket) ghost.disconnect(true); }
+        if (!online.has(pid)) id = pid;
+      }
       const r = lanes.join(data.lane, { id, name: data.name.trim(), color: data.color });
       if (!r.ok) return cb(r);
-      online.add(id);
+      online.add(id); socketOf.set(id, socket);
       laneNo = data.lane;
       socket.join(room(laneNo));
       games.join(laneNo, { id, name: data.name.trim(), color: data.color });
@@ -120,7 +126,9 @@ export function startServer({ port = Number(process.env.PORT) || 3000, hostKey =
 
     // a duel: the other duelist's release goes to the duel's authority headset
     socket.on(EV.DUEL_RELEASE, safe(data => {
-      if (laneNo === null || !data || typeof data !== 'object') return;
+      if (laneNo === null || !data || typeof data !== 'object' || !duelOk()) return;
+      const d = games.lane(laneNo).game.state;
+      if (d.stage !== 'duel' || d.duel?.phase !== 'rolling' || !(d.duel.pairs[d.duel.idx] || []).includes(id)) return;
       const num = v => Number.isFinite(v);
       if (!['x', 'y', 'z'].every(k => num(data.pos?.[k]) && num(data.vel?.[k])) || !BALL_IDS.has(data.ball)) return;
       socket.to(room(laneNo)).emit(EV.DUEL_RELEASE, { id, ball: data.ball, pos: data.pos, vel: data.vel, spin: num(data.spin) ? data.spin : 0 });
@@ -197,7 +205,7 @@ export function startServer({ port = Number(process.env.PORT) || 3000, hostKey =
       if (laneNo !== null && throwsNow.get(laneNo)?.socketId === id) cancelThrow(laneNo, 'left');
       const { lane } = lanes.leave(id);
       if (lane === null) return;
-      online.delete(id);
+      online.delete(id); if (socketOf.get(id) === socket) socketOf.delete(id);
       games.leave(lane, id);
       io.to(room(lane)).emit(EV.PEERS, publicPeers(lane));
     }));

@@ -2,6 +2,7 @@
 // in turns; the thrower's headset simulates it and reports how far the ball was knocked off its line (degrees).
 // A slow-motion replay shows two equal force arrows. Prediction first: who pushes harder, the ball or the pin?
 import { LAB_MASSES } from './lab1.js';
+import { confOf } from '../scoring.js';
 
 export const LAB3_SPEED = 7;
 
@@ -21,6 +22,18 @@ export const lab3 = {
     const ps = ctx.active();
     if (ps.length && ps.every(p => L.predictions[p.id])) { L.phase = 'measure'; L.turn = turnFor(state, ctx, 0); }
   },
+  onJoin(state, ctx) {
+    const L = state.lab3; if (!L || L.phase !== 'measure') return;
+    if (!L.turn || !ctx.player(L.turn)?.connected) L.turn = turnFor(state, ctx, L.idx);
+  },
+  onIdle(state, ctx) {              // the turn stalled: the machine fires by itself (typical result from the model)
+    const L = state.lab3; if (!L || L.phase !== 'measure') return false;
+    const mass = LAB_MASSES[L.idx];
+    L.results.push({ mass, by: null, deflection: typicalDeflection(mass), pins: 8 });
+    L.idx++;
+    if (L.idx >= LAB_MASSES.length) { L.phase = 'conclude'; L.turn = null; } else L.turn = turnFor(state, ctx, L.idx);
+    return true;
+  },
   onLeave(state, ctx, p) {
     const L = state.lab3; if (!L) return;
     if (L.phase === 'predict') lab3.maybeMeasure(state, ctx);
@@ -32,13 +45,14 @@ export const lab3 = {
     const p = ctx.player(a.by); if (!p) return false;
     if (a.type === 'predict') {
       if (L.phase !== 'predict' || L.predictions[a.by] || !['ball', 'same', 'pin'].includes(a.who)) return false;
-      L.predictions[a.by] = { who: a.who, conf: a.conf || 'guess' };
+      L.predictions[a.by] = { who: a.who, conf: confOf(a.conf) };
       lab3.maybeMeasure(state, ctx);
       return true;
     }
     if (a.type === 'lab3Result') {
       if (L.phase !== 'measure' || a.by !== L.turn || a.mass !== LAB_MASSES[L.idx]) return false;
-      L.results.push({ mass: a.mass, by: a.by, deflection: Math.round(Math.max(0, +a.deflection || 0) * 10) / 10, pins: Math.min(10, a.pins | 0) });
+      const defl = Number.isFinite(+a.deflection) ? Math.min(90, Math.max(0, +a.deflection)) : 0;
+      L.results.push({ mass: a.mass, by: a.by, deflection: Math.round(defl * 10) / 10, pins: Math.max(0, Math.min(10, a.pins | 0)) });
       L.idx++;
       if (L.idx >= LAB_MASSES.length) { L.phase = 'conclude'; L.turn = null; } else L.turn = turnFor(state, ctx, L.idx);
       return true;

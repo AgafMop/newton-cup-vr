@@ -203,7 +203,7 @@ export function createThrowController(ctx) {
   // ---------------- flight ----------------
   async function launch(id, pos, vel, spin, kind, as = undefined) {
     const spec = SPEC[id];
-    if (!as && hooks.interceptLaunch({ ballId: id, pos, vel, spin })) { await lane.returnBall(id); return { kind: 'sent', ballId: id }; }
+    if (!as && hooks.interceptLaunch({ ballId: id, pos, vel, spin })) { launching = false; await lane.returnBall(id); return { kind: 'sent', ballId: id }; }
     launching = true;
     const ok = await hooks.beforeLaunch({ ballId: id, as });
     if (!ok || flight || remote) {

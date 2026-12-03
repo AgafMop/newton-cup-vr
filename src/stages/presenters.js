@@ -201,7 +201,7 @@ function lab1(ctx, session) {
         if (!mine) return s.set('mwait', () => note(ctx, 'measureWait', ['סיימת את המדידות שלך!', 'מחכים לשאר הקבוצה…']));
         const key = `m:${mine.m}:${mine.n}`;
         return s.set(key, () => {
-          const b = bigButton(ctx, `הפעלת המכונה · כדור ${mine.m} ק״ג · מדידה ${mine.n + 1} מתוך 3`, () => { b.setEnabled(false); session.act({ type: 'machineRun' }); }, { w: 0.8, h: 0.13 });
+          const b = bigButton(ctx, `הפעלת המכונה · כדור ${mine.m} ק״ג · מדידה ${mine.n + 1} מתוך 3`, () => { b.setEnabled(false); session.act({ type: 'machineRun' }).then(r => { if (!r?.ok) b.setEnabled(true); }); }, { w: 0.8, h: 0.13 });
           if (ctx.auto) setTimeout(() => session.act({ type: 'machineRun' }), 250);
           return b;
         });
@@ -277,7 +277,7 @@ function lab2(ctx, session) {
         const mine = (L.assign[me] || []).find(sf => !L.runs.some(r => r.surface === sf));
         if (!mine) return s.set('mwait', () => note(ctx, 'measureWait2', ['המשטח שלך נמדד!', 'מחכים לשאר הקבוצה…']));
         return s.set(`m:${mine}`, () => {
-          const b = bigButton(ctx, `הפעלת המכונה על ${SURF_NAME[mine]}`, () => { b.setEnabled(false); session.act({ type: 'surfaceRun' }); }, { w: 0.7, h: 0.13 });
+          const b = bigButton(ctx, `הפעלת המכונה על ${SURF_NAME[mine]}`, () => { b.setEnabled(false); session.act({ type: 'surfaceRun' }).then(r => { if (!r?.ok) b.setEnabled(true); }); }, { w: 0.7, h: 0.13 });
           if (ctx.auto) setTimeout(() => session.act({ type: 'surfaceRun' }), 250);
           return b;
         });
@@ -333,11 +333,12 @@ function lab3(ctx, session) {
           if (shooting) return; shooting = true;
           const r = await labShot(ctx, mass, { slowmo: true });
           shooting = false;
-          session.act({ type: 'lab3Result', mass, deflection: r.deflection, pins: r.pins, ...(as ? { as } : {}) });
+          const res = await session.act({ type: 'lab3Result', mass, deflection: r.deflection, pins: r.pins, ...(as ? { as } : {}) });
+          return res;
         };
         if (L.turn === me) {
           return s.set(`shoot:${L.idx}`, () => {
-            const b = bigButton(ctx, `שיגור כדור ${mass} ק״ג אל הפינים`, () => { b.setEnabled(false); shoot(); }, { w: 0.7, h: 0.13 });
+            const b = bigButton(ctx, `שיגור כדור ${mass} ק״ג אל הפינים`, () => { b.setEnabled(false); shoot().then(r => { if (!r?.ok) b.setEnabled(true); }); }, { w: 0.7, h: 0.13 });
             if (ctx.auto) setTimeout(() => shoot(), 300);
             return b;
           });

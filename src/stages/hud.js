@@ -74,7 +74,7 @@ export function createHud(ctx, session) {
     const mine = session.mine;
     if (mine && mine.score !== lastScore) {
       const d = mine.score - lastScore; lastScore = mine.score;
-      ui.subtitles.show('pinbot', d > 0 ? `+⁦${d}⁩ נקודות!` : `⁦${d}⁩ נקודות`, 1800);
+      if (d >= -30) ui.subtitles.show('pinbot', d > 0 ? `+⁦${d}⁩ נקודות!` : `⁦${d}⁩ נקודות`, 1800);
     }
   }
   session.onChange(update);
