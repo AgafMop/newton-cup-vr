@@ -1,5 +1,5 @@
 // Where the lane server is. SERVER_URL is filled in when the server goes live on Render (empty = play solo).
-export const SERVER_URL = '';
+export const SERVER_URL = 'https://newton-cup-server.onrender.com';
 
 export function serverUrl(params, loc = location) {
   if (params.has('solo')) return null;
