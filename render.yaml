@@ -11,6 +11,8 @@ services:
     autoDeployTrigger: "off" # never redeploy mid-lesson by accident: Manual Deploy only
     envVars:
       - key: CLIENT_ORIGIN
-        sync: false # the GitHub Pages origin, e.g. https://<account>.github.io
+        value: https://agafmop.github.io # the GitHub Pages origin
+      - key: HOST_KEY
+        generateValue: true # the teacher key: made once by Render, kept across restarts (Dashboard → Environment)
       - key: NODE_VERSION
         value: 22
