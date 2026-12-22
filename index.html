@@ -68,5 +68,14 @@
 <div id="cross"></div>
 <div id="sub" hidden></div>
 <script type="module" src="src/main.js"></script>
+<script id="openedAsFile">
+  // opened by double-clicking the file: the browser blocks the game's code, so say it and lead to the live lab
+  if (location.protocol === 'file:') {
+    const b = document.getElementById('enter'), a = document.createElement('a');
+    a.className = 'btn'; a.href = 'https://agafmop.github.io/newton-cup-vr/'; a.textContent = 'פתיחת הניסוי באינטרנט'; a.style.textDecoration = 'none';
+    const p = document.createElement('p'); p.textContent = 'הניסוי לא נפתח מתוך קובץ במחשב. לחצו כדי לפתוח אותו באינטרנט:';
+    b.replaceWith(a); a.parentElement.before(p);
+  }
+</script>
 </body>
 </html>
