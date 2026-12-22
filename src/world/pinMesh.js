@@ -23,6 +23,6 @@ export function pinMaterial(envMap = null) {
   if (!mat) {
     mat = new THREE.MeshPhysicalMaterial({ map: pinSkin(), roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.12 });
   }
-  if (envMap) { mat.envMap = envMap; mat.envMapIntensity = 0.9; mat.needsUpdate = true; }
+  if (envMap) { mat.envMap = envMap; mat.envMapIntensity = 3.2; mat.needsUpdate = true; }
   return mat;
 }

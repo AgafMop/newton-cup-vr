@@ -30,19 +30,24 @@ export function buildLane(engine, ui, { speed = 1 } = {}) {
   });
 
   // ---- rack ----
-  const chrome = new THREE.MeshStandardMaterial({ color: 0xd5dcef, metalness: 1, roughness: 0.18 });
-  const body = new THREE.MeshStandardMaterial({ color: 0x2b1b52, metalness: 0.3, roughness: 0.35 });
+  const metal = (color, roughness) => new THREE.MeshStandardMaterial({ color, metalness: 1, roughness });
+  const brass = metal(0xd8a04c, 0.22), chrome = metal(0xd5dcef, 0.14);
+  const cream = new THREE.MeshStandardMaterial({ color: 0xefe2c8, roughness: 0.3 }), teal = new THREE.MeshStandardMaterial({ color: 0x14585c, roughness: 0.35 });
   const rack = new THREE.Group(); rack.name = 'rack';
-  // four slim chrome pedestals, each with a cup and a neon ring at its foot (light, open, nothing blocks the view)
-  const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x2ff3e0).multiplyScalar(2), toneMapped: false });
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.55, 0.05, 48), body); base.position.set(0.6, 0.025, 0.64);
-  const baseRing = new THREE.Mesh(new THREE.TorusGeometry(0.53, 0.012, 8, 64).rotateX(Math.PI / 2), ringMat); baseRing.position.set(0.6, 0.05, 0.64);
-  rack.add(base, baseRing);
+  // four tulip stands on one low plinth: open, so nothing hides the balls or their labels
+  const turned = (pts, mat) => new THREE.Mesh(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 40), mat);
+  const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb43a).multiplyScalar(1.7) });
+  const base = turned([[0.525, 0], [0.525, 0.03], [0.515, 0.046], [0.49, 0.052], [0, 0.052]], teal); base.position.set(0.6, 0, 0.64);
+  const rim = turned([[0.512, 0.0505], [0.5, 0.057], [0.488, 0.0535]], brass); rim.position.copy(base.position);
+  const under = new THREE.Mesh(new THREE.TorusGeometry(0.535, 0.007, 8, 72).rotateX(Math.PI / 2), ringMat); under.position.set(0.6, 0.012, 0.64);
+  const floorShade = new THREE.Mesh(shadowGeo, shadowMat); floorShade.scale.setScalar(1.5); floorShade.position.set(0.6, 0.003, 0.64);
+  rack.add(floorShade, base, rim, under);
+  const top = RACK_Y - 0.09;
   for (const [x, z] of Object.values(RACK_SPOTS)) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.035, RACK_Y - 0.1, 16), chrome); post.position.set(x, (RACK_Y - 0.1) / 2 + 0.03, z);
-    const cup = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.016, 10, 32).rotateX(Math.PI / 2), chrome); cup.position.set(x, RACK_Y - 0.09, z);
-    const glowCup = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.005, 6, 32).rotateX(Math.PI / 2), ringMat); glowCup.position.set(x, RACK_Y - 0.105, z);
-    rack.add(post, cup, glowCup);
+    const foot = turned([[0.1, 0.052], [0.098, 0.062], [0.05, 0.085], [0.024, 0.15], [0.017, 0.3], [0.017, top - 0.2], [0.026, top - 0.09], [0.05, top - 0.03], [0.073, top - 0.008]], cream);
+    const cup = turned([[0.073, top - 0.012], [0.082, top - 0.004], [0.083, top + 0.004], [0.075, top + 0.009], [0.068, top + 0.002], [0.05, top - 0.02]], brass);
+    const collar = turned([[0.018, 0.3], [0.024, 0.306], [0.024, 0.318], [0.018, 0.324]], chrome);
+    for (const m of [foot, cup, collar]) { m.position.set(x, 0, z); rack.add(m); }
   }
   group.add(rack);
 

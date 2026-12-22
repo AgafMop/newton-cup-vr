@@ -17,7 +17,9 @@ import { LINES } from './game/script.js';
 import { serverUrl } from './net/config.js';
 import { connectLane } from './net/client.js';
 import { createLaneLink } from './net/laneLink.js';
+import { createGlove } from './world/glove.js';
 import { createAvatars } from './world/avatars.js';
+import { createExitLab } from './ui/exitLab.js';
 import { createSession } from './play/session.js';
 import { createHud } from './stages/hud.js';
 import { createStages } from './stages/presenters.js';
@@ -39,12 +41,15 @@ if (TEST || params.has('look')) window.__ctx = ctx;   // ?look: hooks for art sc
 
 const $ = id => document.getElementById(id);
 
-// simple hands in the headset (a glove-like blob on each grip)
+// bowling gloves in the headset, one per controller, on the side the controller says it is
 function addHands() {
-  const mat = new THREE.MeshStandardMaterial({ color: 0x2ff3e0, roughness: 0.4, emissive: 0x0b3a38 });
   for (const p of input.pointers) {
-    const hand = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.06, 4, 10).rotateX(Math.PI / 2), mat);
-    p.grip.add(hand);
+    let glove = null;
+    p.ctrl.addEventListener('connected', e => {
+      glove?.removeFromParent();
+      glove = createGlove(e.data.handedness === 'left' ? -1 : 1, ctx.player?.color);
+      p.grip.add(glove);
+    });
   }
 }
 
@@ -59,7 +64,7 @@ async function boot() {
   const netP = connectLane({ url: serverUrl(params), lane: laneNo, name, color, onLate: n => { lateWake?.(n); return lateNet ? lateNet(n) : (pendingLate = n); } });
   netP.then(() => { ctx.netMs = Math.round(performance.now() - netT0); });   // how long until online / solo was decided
   ctx.standing = placeStanding(engine, { x: 0, z: 1.0 });
-  ctx.hall = buildHall(engine);
+  ctx.hall = await buildHall(engine);
   ctx.lane = buildLane(engine, ui, { speed: AUTO ? 3 : 1 });
   const R = await loadRapier();
   ctx.laneSim = createLaneSim(R, { surface: 'oil' });
@@ -115,6 +120,8 @@ async function boot() {
   $('enter').disabled = false; $('enter').textContent = 'כניסה במחשב';
   if (navigator.xr && await navigator.xr.isSessionSupported('immersive-vr').catch(() => false)) $('enterVR').hidden = false;
 }
+
+ctx.exit = createExitLab(ctx, { note: 'המשחק הנוכחי ייפסק. בכניסה הבאה מתחילים משחק חדש.' });
 
 async function start(vr) {
   $('boot').hidden = true;

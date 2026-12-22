@@ -25,6 +25,19 @@ npx playwright test -g "look:"             # art screenshots → test-results/sh
 npx playwright test -g "full game"         # the whole game playing itself, solo with bots (~10–20 min)
 ```
 
+Add `LAB_GPU=1` to run the browser tests on the real graphics card (much faster). The two-player and teacher tests need
+port 8080: the server refuses other origins.
+
+## Art (Blender 5.1 → baked light)
+```bash
+blender -b --factory-startup --python blender/build_hall.py -- --bake 2048 --samples 40   # the hall + raw lightmap
+blender -b --factory-startup --python blender/denoise_lightmap.py                         # → assets/hall_lightmap.webp
+node tools/optimize.mjs blender/cache/hall_raw.glb assets/hall.glb
+SHOT_TAG=x npx playwright test -c playwright.gpu.config.js                                # look at it → .superpowers/look-gpu
+node tools/cover-shots.mjs                                                                # assets/cover.jpg, og.jpg
+```
+Sky: "Qwantani Dusk 2" by Poly Haven (CC0). Sign lettering: Secular One (SIL OFL).
+
 ## The game (stages)
 lobby → warm-up (turns, bets with confidence, "does one strike prove it?") → Lab 1 "the same push" (Newton 2:
 hypothesis, fair test, the machine, a planted pressure drop to strike, conclusion with evidence rows) → Lab 2 "what

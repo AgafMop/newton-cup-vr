@@ -9,7 +9,7 @@ export function createInput(engine) {
   const targets = [];
   const ray = new THREE.Raycaster();
   ray.far = 12;
-  let enabled = true;
+  let enabled = true, modal = false;
   const tmpM = new THREE.Matrix4();
 
   // ---- registration & hover highlight ----
@@ -32,6 +32,9 @@ export function createInput(engine) {
     h.onHover?.(on);
   }
   function findTarget(o) { while (o && !handlers.has(o)) o = o.parent; return o; }
+  // `always` targets (the exit) work while input is off; while the exit question is up, only its own buttons do
+  const open = h => (modal ? h.always === 'modal' : enabled || !!h.always);
+  const live = obj => !!obj && handlers.has(obj) && open(handlers.get(obj));
   function pick() {
     const hits = ray.intersectObjects(targets, true);
     for (const h of hits) {
@@ -39,7 +42,7 @@ export function createInput(engine) {
       for (let p = o; p; p = p.parent) if (!p.visible) { visible = false; break; }
       if (!visible) continue;
       const t = findTarget(o);
-      if (t && handlers.get(t).enabled !== false) return { obj: t, point: h.point, distance: h.distance };
+      if (t && handlers.get(t).enabled !== false && open(handlers.get(t))) return { obj: t, point: h.point, distance: h.distance };
     }
     return null;
   }
@@ -60,8 +63,8 @@ export function createInput(engine) {
     const p = { ctrl, grip, line, dot, hover: null, grabbed: null, source: null, handedness: null };
     ctrl.addEventListener('connected', e => { p.source = e.data; p.handedness = e.data.handedness; });
     ctrl.addEventListener('disconnected', () => { p.source = null; });
-    ctrl.addEventListener('selectstart', () => enabled && p.hover && select(p.hover));
-    ctrl.addEventListener('squeezestart', () => enabled && p.hover && grab(p, p.hover));
+    ctrl.addEventListener('selectstart', () => live(p.hover) && select(p.hover));
+    ctrl.addEventListener('squeezestart', () => live(p.hover) && grab(p, p.hover));
     ctrl.addEventListener('squeezeend', () => release(p));
     pointers.push(p);
   }
@@ -141,7 +144,7 @@ export function createInput(engine) {
         tmpM.identity().extractRotation(p.ctrl.matrixWorld);
         ray.ray.origin.setFromMatrixPosition(p.ctrl.matrixWorld);
         ray.ray.direction.set(0, 0, -1).applyMatrix4(tmpM);
-        const hit = enabled ? pick() : null;
+        const hit = pick();
         const obj = hit?.obj ?? null;
         if (obj !== p.hover) { if (p.hover) setHover(p.hover, false); if (obj) { setHover(obj, true); pulse(p); } p.hover = obj; }
         p.line.scale.z = hit ? hit.distance : 3;
@@ -150,7 +153,7 @@ export function createInput(engine) {
     } else {
       ray.setFromCamera(mouse.ndc, camera);
       if (mouse.grabbed && drag) drag.move(ray.ray);
-      const hit = enabled ? pick() : null;
+      const hit = pick();
       const obj = hit?.obj ?? null;
       if (obj !== mouse.hover) { if (mouse.hover) setHover(mouse.hover, false); if (obj) setHover(obj, true); mouse.hover = obj; }
       canvas.style.cursor = obj ? 'pointer' : 'default';
@@ -172,6 +175,9 @@ export function createInput(engine) {
       for (const p of [...pointers, mouse]) if (p.hover === obj) p.hover = null;
     },
     setEnabled(v) { enabled = v; },
+    /** The exit question is up: nothing else can be clicked. */
+    setModal(v) { modal = v; },
+    get modal() { return modal; },
     setTargetEnabled(obj, v) { const h = handlers.get(obj); if (h) h.enabled = v; },
     /** Desktop drag holder for grabbable props: { holder, begin(), move(ray) } or null. */
     setDragHolder(d) { drag = d; },

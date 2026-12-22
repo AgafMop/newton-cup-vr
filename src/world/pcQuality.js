@@ -26,7 +26,7 @@ const GradeShader = {
       vec4 c = texture2D(tDiffuse, vUv);
       float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
       // split toning: warm highlights, a touch of violet in the shadows (neon night)
-      c.rgb += mix(vec3(-0.01, -0.005, 0.02), vec3(warmth, warmth * 0.45, -warmth * 0.6), smoothstep(0.1, 0.9, l)) * min(l * 2.0, 1.0);
+      c.rgb += mix(vec3(0.004, 0.0, 0.01), vec3(warmth, warmth * 0.45, -warmth * 0.6), smoothstep(0.1, 0.9, l)) * min(l * 2.0, 1.0);
       c.rgb = (c.rgb - 0.18) * contrast + 0.18;
       float d = distance(vUv, vec2(0.5));
       c.rgb *= 1.0 - vignette * smoothstep(0.35, 0.85, d);
@@ -43,7 +43,7 @@ export function enablePcQuality(engine, lab, opts = {}) {
   composer.addPass(new RenderPass(scene, camera));
   composer.addPass(new ShaderPass(ClampShader));
   // threshold above 1: only the sun disc, lamps and glints bloom — never the white ruler ticks, signs or UI text
-  const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), opts.bloom ?? 0.55, 0.6, 1.05);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), opts.bloom ?? 0.32, 0.6, 1.05);
   composer.addPass(bloom);
   composer.addPass(new ShaderPass(GradeShader));
   composer.addPass(new OutputPass());

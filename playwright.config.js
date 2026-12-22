@@ -1,5 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
+const PORT = process.env.LAB_PORT ?? 8080;
+
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 180_000,
@@ -7,12 +9,12 @@ export default defineConfig({
   workers: 1,
   reporter: [['list']],
   use: {
-    baseURL: 'http://localhost:8080',
+    baseURL: `http://localhost:${PORT}`,
     viewport: { width: 1280, height: 720 },
-    launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] },
+    launchOptions: { args: process.env.LAB_GPU ? ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }     /* LAB_GPU=1: the real GPU, much faster */,
   },
   webServer: [
-    { command: 'npx http-server -p 8080 -c-1 -s .', port: 8080, reuseExistingServer: true, timeout: 60_000 },
+    { command: `npx http-server -p ${PORT} -c-1 -s .`, port: Number(PORT), reuseExistingServer: true, timeout: 60_000 },
     { command: 'node server/index.js', port: 3998, env: { PORT: '3998', HOST_KEY: 'test-teacher-key' }, reuseExistingServer: true, timeout: 60_000 },   // the lane server for ?test
   ],
 });

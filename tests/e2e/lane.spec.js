@@ -39,7 +39,7 @@ test('solo throw: a heavy ball down the middle knocks pins and the radar shows t
 });
 
 test('drop is not a throw: a backward let-go rolls the ball home', async ({ page }) => {
-  const errors = await boot(page, '&solo');
+  const errors = await boot(page, '&solo&free');
   const r = await page.evaluate(() => window.__ctx.releaseHeld('light-small', { x: 0, y: 0, z: 1 }));
   expect(r.kind).toBe('drop');
   expect(await page.evaluate(() => window.__ctx.sim.launched)).toBe(false);
@@ -78,7 +78,7 @@ const laneQ = () => `&lane=${2 + Math.floor(Math.random() * 7)}`;     // a fresh
 
 test('sync: a throw on one headset is seen, pin for pin, on the other', async ({ browser }) => {
   test.setTimeout(420_000);   // two software-GL pages at once are slow
-  const q = laneQ();
+  const q = `${laneQ()}&free`;      // no self-playing game: its own throws made ours "busy" on a fast machine
   const A = await player(browser, `${q}&name=A`), B = await player(browser, `${q}&name=B`);
   expect(await A.page.evaluate(() => window.__ctx.netMode)).toBe('online');
   const r = await A.page.evaluate(() => window.__ctx.throwPower(0.8, 'heavy-small', 0));

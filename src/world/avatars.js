@@ -1,6 +1,7 @@
 // The other players on the lane: a bowling helmet with a dark visor (no faces), two gloves, a name above the head.
 // Poses arrive ~15 per second and are smoothed toward every frame.
 import * as THREE from 'three';
+import { createGlove } from './glove.js';
 
 export function createAvatars(engine, ui) {
   const peers = new Map();       // id -> { group, head, hands:[l,r], label, target, name, color }
@@ -8,19 +9,26 @@ export function createAvatars(engine, ui) {
 
   function make(id, name, color) {
     const col = new THREE.Color(color);
-    const shell = new THREE.MeshStandardMaterial({ color: col, roughness: 0.3, metalness: 0.2 });
-    const visorMat = new THREE.MeshStandardMaterial({ color: 0x07070f, roughness: 0.05, metalness: 0.9 });
+    const shell = new THREE.MeshStandardMaterial({ color: col, roughness: 0.32 });
+    const cream = new THREE.MeshStandardMaterial({ color: 0xf0e2c6, roughness: 0.6 });
+    const brass = new THREE.MeshStandardMaterial({ color: 0xd8a04c, roughness: 0.25, metalness: 1 });
+    const visorMat = new THREE.MeshStandardMaterial({ color: 0x14101f, roughness: 0.04, metalness: 0.9 });
     const group = new THREE.Group(); group.name = `avatar:${id}`;
     const head = new THREE.Group();
-    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.13, 24, 16), shell);
-    const visor = new THREE.Mesh(new THREE.SphereGeometry(0.135, 24, 12, Math.PI * 0.7, Math.PI * 0.6, Math.PI * 0.32, Math.PI * 0.32), visorMat);
-    const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.132, 0.008, 6, 40).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffffff).multiplyScalar(1.5), toneMapped: false }));
-    head.add(helmet, visor, stripe);
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.28, 6, 16), shell);
-    torso.position.y = -0.42;
-    head.add(torso);
-    const glove = () => new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.06, 4, 10).rotateX(Math.PI / 2), shell);
-    const hands = [glove(), glove()];
+    const add = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); head.add(m); return m; };
+    const turn = pts => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 32);
+    // helmet: shell, a cream racing stripe, a wide visor in a brass frame, ear pads
+    add(new THREE.SphereGeometry(0.135, 32, 22).scale(0.95, 1.04, 1.06), shell);
+    add(new THREE.TorusGeometry(0.1365, 0.011, 8, 48).scale(1, 1.04, 1.06).rotateY(Math.PI / 2), cream).scale.x = 2.2;
+    const vis = (r, a, t) => new THREE.SphereGeometry(r, 32, 16, Math.PI * 1.5 - a, a * 2, Math.PI * 0.5 - t, t * 1.75).scale(0.95, 1.04, 1.06);
+    add(vis(0.1395, 1.08, 0.40), brass); add(vis(0.1425, 1.0, 0.34), visorMat);
+    for (const s of [-1, 1]) add(new THREE.CylinderGeometry(0.04, 0.045, 0.02, 24).rotateZ(Math.PI / 2), brass, s * 0.13, -0.01, 0.01);
+    // a retro bowling shirt: body, collar, button band
+    add(turn([[0, -0.64], [0.13, -0.64], [0.15, -0.6], [0.158, -0.45], [0.178, -0.32], [0.182, -0.26], [0.15, -0.2], [0.075, -0.155], [0.055, -0.12]]).scale(1.12, 1, 0.78), shell);
+    add(turn([[0.062, -0.142], [0.085, -0.158], [0.118, -0.185], [0.112, -0.192], [0.07, -0.17]]).scale(1.1, 1, 0.85), cream);
+    add(new THREE.CapsuleGeometry(0.024, 0.34, 4, 10).scale(1, 1, 0.5), cream, 0, -0.43, -0.128).rotation.x = -0.05;
+    for (const s of [-1, 1]) add(new THREE.SphereGeometry(0.066, 18, 12).scale(1, 1.15, 0.95), shell, s * 0.168, -0.272, 0);
+    const hands = [createGlove(-1, color), createGlove(1, color)];
     const label = ui.panel({
       w: 0.42, h: 0.11, ppm: 700, viewDist: 2.5, name: `avatarName`,
       draw(g, W, H) {
