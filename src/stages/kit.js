@@ -1,5 +1,5 @@
-// Boards for the stages: a choice board (rows of chips + a big button) at a fixed spot left of the lane, the task
-// card, the scoreboard, toasts, the "eyes on the teacher" curtain. One action at a time: what to press glows.
+// The answer board near the player: rows of chips + a big button, at a fixed spot left of the lane, only while there is
+// a question. Everything else is on the TV (ui/tv.js).
 import * as THREE from 'three';
 
 export const BOARD_POS = new THREE.Vector3(-0.64, 1.3, 0.08);      // front-left of the player, within ~35° of the lane
@@ -85,17 +85,6 @@ export function choiceBoard(ctx, { title, rows = [], submit = 'אישור', onSu
     auto(choice) { choice.forEach((v, i) => { values[i] = rows[i].multi ? new Set(v) : v; }); refreshBtn(); btn.mesh && onSubmit?.(rows.map((r, i) => (r.multi ? [...values[i]] : values[i]))); },
     dispose() { parts.forEach(p => p.dispose()); bg.dispose(); group.removeFromParent(); },
   };
-}
-
-/** A read-only board at the same spot (a table, a message). draw(g, W, H). */
-export function infoBoard(ctx, { name, w = 0.92, h = 0.62, draw, pos = BOARD_POS, ppm = PPM }) {
-  const { ui, engine } = ctx;
-  const p = ui.panel({ w, h, ppm, viewDist: VIEW, name, draw(g, W, H, ...a) { ui.rr(g, 3, 3, W - 6, H - 6, 22); g.fillStyle = '#100b26'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#2ff3e0'; g.stroke(); draw(g, W, H, ...a); } });
-  p.mesh.material.transparent = false; p.mesh.material.alphaTest = 0.5;
-  p.mesh.position.copy(pos);
-  p.mesh.lookAt(LOOK_AT.x, pos.y, LOOK_AT.z);
-  engine.scene.add(p.mesh);
-  return p;
 }
 
 /** A big action button (the machine, "ready"), at the board spot. */

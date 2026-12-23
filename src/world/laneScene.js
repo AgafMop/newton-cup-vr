@@ -85,15 +85,23 @@ export function buildLane(engine, ui, { speed = 1 } = {}) {
     rack.add(label.mesh);
   });
 
-  // ---- aim line (power mode): a dotted line on the lane ----
-  const dotGeo = new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2);
-  const dotMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x2ff3e0).multiplyScalar(1.6), transparent: true, opacity: 0.75, toneMapped: false });
+  // ---- the aim: chevrons on the lane, running from the ball to the pins (play/aimGuide.js moves and colours them) ----
+  const chevron = new THREE.Shape([[0, 0.5], [0.5, 0], [0.5, -0.3], [0, 0.2], [-0.5, -0.3], [-0.5, 0]].map(([x, y]) => new THREE.Vector2(x, y)));
+  const dotGeo = new THREE.ShapeGeometry(chevron).rotateX(-Math.PI / 2);
+  const dotMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x2ff3e0).multiplyScalar(1.6), transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false });
   const dots = new THREE.InstancedMesh(dotGeo, dotMat, 22);
   dots.visible = false;
-  for (let i = 0; i < dots.count; i++) {
-    const radius = 0.023 + i * 0.001;
-    dots.setMatrixAt(i, new THREE.Matrix4().makeScale(radius, 1, radius * 1.55).setPosition(0, 0.006, -0.4 - i * 0.76));
+  dots.frustumCulled = false;
+  const dotM = new THREE.Matrix4();
+  /** `run` 0..0.76 m: how far the chevrons have travelled. They grow with distance, to stay readable down the lane. */
+  function runArrows(run) {
+    for (let i = 0; i < dots.count; i++) {
+      const d = 0.25 + i * 0.76 + run, s = Math.min(1, d / 0.8, (17.2 - d) / 0.8) * (0.3 + d * 0.014);
+      dots.setMatrixAt(i, dotM.makeScale(Math.max(1e-4, s), 1, Math.max(1e-4, s * (0.75 + d * 0.06))).setPosition(0, 0.006, -d));
+    }
+    dots.instanceMatrix.needsUpdate = true;
   }
+  runArrows(0);
   group.add(dots);
 
   engine.scene.add(group);
@@ -160,6 +168,7 @@ export function buildLane(engine, ui, { speed = 1 } = {}) {
     group, pins, balls, glossy, dots, rack,
     applyState, resetPins, returnBall, isHome,
     setActive(id) { active = id; },
+    runArrows, aimColor(hex) { dotMat.color.set(hex).multiplyScalar(1.3); },
     /** Show the power-mode aim line from `x` at `angleRad` (0 = straight). */
     aim(x, angleRad, on = true) {
       dots.visible = on;

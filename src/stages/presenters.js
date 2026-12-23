@@ -1,7 +1,7 @@
 // What each stage shows and asks, in the headset. Each view: { update(state), dispose() }.
+// Everything to read is on the TV over the lane; a board near the player opens only to answer a question.
 // Boards are rebuilt only when what they ask changes (a "slot" per spot). Under ?auto every board answers itself.
-import * as THREE from 'three';
-import { choiceBoard, infoBoard, bigButton, num } from './kit.js';
+import { choiceBoard, bigButton, num } from './kit.js';
 import { LAB_MASSES, lab1Means } from '../game/stages/lab1.js';
 import { SURFACE_ORDER } from '../game/stages/lab2.js';
 import { CARDS } from '../game/stages/tournament.js';
@@ -9,7 +9,6 @@ import { BALLS } from '../game/model.js';
 import { createChannels } from '../world/channels.js';
 import { labShot } from '../play/labShot.js';
 
-const TABLE_POS = new THREE.Vector3(0.74, 1.33, 0);
 const SURF_NAME = { ice: 'קרח', oil: 'שמן', dry: 'עץ יבש', carpet: 'שטיח' };
 const BALL_NAME = Object.fromEntries(BALLS.map(b => [b.id, `${b.label} · ${b.mass} ק״ג`]));
 const CONF = { id: 'conf', label: 'כמה אתם בטוחים?', options: [{ id: 'sure', label: 'בטוח/ה' }, { id: 'think', label: 'חושב/ת' }, { id: 'guess', label: 'מנחש/ת' }] };
@@ -40,11 +39,8 @@ function ask(ctx, opts, autoChoice) {
   return b;
 }
 
-const note = (ctx, name, lines, h = 0.36) => infoBoard(ctx, {
-  name, h, draw(g, W, H) {
-    lines.forEach((t, i) => { g.fillStyle = i === 0 ? '#ffffff' : '#b9b0d8'; ctx.ui.fitText(g, t, { x: 26, y: 16 + i * ((H - 32) / lines.length), w: W - 52, h: (H - 32) / lines.length, maxPx: i === 0 ? 50 : 38, minPx: ctx.ui.minPx(950, 1.2), font: ctx.ui.FONT, weight: i === 0 ? 800 : 600 }); });
-  },
-});
+/** A message (waiting, a result, a stage's last word): the top of the TV. */
+const note = (ctx, _name, lines) => ctx.tv.note(lines);
 
 // ---------------------------------------------------------------- lobby
 function lobby(ctx, session) {
@@ -72,13 +68,7 @@ function turnView(stage) {
         if (stage === 'tournament') {
           const card = CARDS[t.cards[t.round]];
           ctx.setLaneConfig?.(card ? { surface: card.surface || 'oil', g: card.g || 9.8, pinMass: card.pinMass || 1.53 } : {});
-          banner.set(`card:${t.round}`, () => card && infoBoard(ctx, {
-            name: 'cardBanner', w: 1.3, h: 0.42, pos: new THREE.Vector3(0, 2.98, -2.2), ppm: 600,
-            draw(g, W, H) {
-              g.fillStyle = '#ffb43a'; ctx.ui.fitText(g, `קלף אתגר: ${card.title}`, { x: 30, y: 16, w: W - 60, h: H * 0.42, maxPx: 80, minPx: 30, font: ctx.ui.FONT, weight: 800 });
-              g.fillStyle = '#ffffff'; ctx.ui.fitText(g, card.line, { x: 30, y: H * 0.52, w: W - 60, h: H * 0.38, maxPx: 52, minPx: 30, font: ctx.ui.FONT, weight: 600 });
-            },
-          }));
+          banner.set(`card:${t.round}`, () => card && ctx.tv.strip(`קלף ${card.title}: ${card.line}`));
         }
         if (t.phase === 'reflect') {
           if (t.reflect?.[me]) return s.set('reflected', () => note(ctx, 'reflected', ['נרשם!', 'זריקה אחת יכולה להטעות: צריך כמה מדידות']));
@@ -137,31 +127,18 @@ function turnView(stage) {
 
 // ---------------------------------------------------------------- tables
 function lab1Table(ctx, st) {
-  const runs = st.lab1?.runs || [];
-  return infoBoard(ctx, {
-    name: 'lab1Table', pos: TABLE_POS, w: 0.92, h: 0.66,
-    draw(g, W, H) {
-      const { ui } = ctx, min = ui.minPx(950, 1.2);
-      g.fillStyle = '#ffb43a'; ui.fitText(g, 'אותה דחיפה: מהירות (מ׳/ש׳)', { x: 20, y: 10, w: W - 40, h: 56, maxPx: 44, minPx: min, font: ui.FONT, weight: 800 });
-      const cols = ['ק״ג', 'מדידה 1', 'מדידה 2', 'מדידה 3', 'ממוצע'];
-      const cw = (W - 40) / cols.length, top = 80, rh = (H - top - 20) / 5;
-      g.fillStyle = '#9fe8e2';
-      cols.forEach((c, i) => ui.fitText(g, c, { x: W - 20 - (i + 1) * cw, y: top, w: cw, h: rh, maxPx: 34, minPx: min, font: ui.FONT, weight: 700 }));
-      const means = lab1Means(st);
-      LAB_MASSES.forEach((m, r) => {
-        const y = top + (r + 1) * rh;
-        const rows = runs.filter(x => x.mass === m).sort((a, b) => a.rep - b.rep || a.id - b.id).slice(-4);
-        g.fillStyle = '#ffffff'; ui.fitText(g, num(m), { x: W - 20 - cw, y, w: cw, h: rh, maxPx: 36, minPx: min, font: ui.FONT, weight: 800 });
-        rows.filter(x => !x.redo || !rows.some(o => o.rep === x.rep && o.struck)).forEach(x => {
-          const col = Math.min(3, x.rep);
-          g.fillStyle = x.struck ? '#6d6690' : x.bar < 5 ? '#ffb43a' : '#ffffff';
-          const txt = `#${x.id} ${num(x.v.toFixed(2))}`;
-          ui.fitText(g, txt, { x: W - 20 - (col + 1) * cw, y, w: cw, h: rh, maxPx: 30, minPx: min, font: ui.FONT, weight: 600 });
-          if (x.struck) { g.strokeStyle = '#ff3fa4'; g.lineWidth = 4; g.beginPath(); g.moveTo(W - 20 - (col + 1) * cw + 10, y + rh / 2); g.lineTo(W - 20 - col * cw - 10, y + rh / 2); g.stroke(); }
-        });
-        if (means[m] && rows.length >= 3) { g.fillStyle = '#2ff3e0'; ui.fitText(g, num(means[m].toFixed(2)), { x: 20, y, w: cw, h: rh, maxPx: 34, minPx: min, font: ui.FONT, weight: 800 }); }
-      });
-    },
+  const runs = st.lab1?.runs || [], means = lab1Means(st);
+  return ctx.tv.table({
+    cols: [150, 395, 395, 395, 225],
+    head: ['ק״ג', 'מדידה 1', 'מדידה 2', 'מדידה 3', 'ממוצע'],
+    rows: LAB_MASSES.map(m => {
+      const rows = runs.filter(x => x.mass === m).sort((a, b) => a.rep - b.rep || a.id - b.id).slice(-4);
+      const cells = [num(m), '', '', '', means[m] && rows.length >= 3 ? { t: num(means[m].toFixed(2)), color: '#72fbe7' } : ''];
+      for (const x of rows.filter(q => !q.redo || !rows.some(o => o.rep === q.rep && o.struck))) {
+        cells[Math.min(3, x.rep)] = { t: `#${x.id} ${num(x.v.toFixed(2))}`, color: x.struck ? '#8d84ad' : x.bar < 5 ? '#ffbd59' : '#ffffff', strike: x.struck };
+      }
+      return cells;
+    }),
   });
 }
 
@@ -252,21 +229,13 @@ function lab2(ctx, session) {
         surfaceName: SURF_NAME[r.surface], mine: L.assign[me]?.includes(r.surface),
       });
       seen = L.runs.length;
-      table.set(`t:${L.runs.length}`, () => (L.runs.length ? infoBoard(ctx, {
-        name: 'lab2Table', pos: TABLE_POS, w: 0.92, h: 0.6,
-        draw(g, W, H) {
-          const { ui } = ctx, min = ui.minPx(950, 1.2);
-          g.fillStyle = '#ffb43a'; ui.fitText(g, 'אותו כדור, אותה מהירות, משטח אחר', { x: 20, y: 10, w: W - 40, h: 54, maxPx: 42, minPx: min, font: ui.FONT, weight: 800 });
-          const cols = ['משטח', 'ב-2 מ׳', 'ב-16 מ׳', 'הגיע עד', 'עיקום'];
-          const cw = (W - 40) / cols.length, top = 74, rh = (H - top - 16) / 5;
-          g.fillStyle = '#9fe8e2'; cols.forEach((c, i) => ui.fitText(g, c, { x: W - 20 - (i + 1) * cw, y: top, w: cw, h: rh, maxPx: 32, minPx: min, font: ui.FONT, weight: 700 }));
-          SURFACE_ORDER.forEach((sf, r) => {
-            const x = L.runs.find(q => q.surface === sf); const y = top + (r + 1) * rh;
-            g.fillStyle = '#ffffff'; ui.fitText(g, SURF_NAME[sf], { x: W - 20 - cw, y, w: cw, h: rh, maxPx: 32, minPx: min, font: ui.FONT, weight: 800 });
-            if (!x) return;
-            [x.g1.toFixed(2), x.g2 ? x.g2.toFixed(2) : 'נעצר', `${x.reach.toFixed(1)} מ׳`, `${Math.round(x.drift * 100)} ס״מ`].forEach((v, i) => ui.fitText(g, num(v), { x: W - 20 - (i + 2) * cw, y, w: cw, h: rh, maxPx: 30, minPx: min, font: ui.FONT, weight: 600 }));
-          });
-        },
+      table.set(`t:${L.runs.length}`, () => (L.runs.length ? ctx.tv.table({
+        cols: [270, 300, 310, 340, 340],
+        head: ['משטח', 'ב-2 מ׳', 'ב-16 מ׳', 'הגיע עד', 'עיקום'],
+        rows: SURFACE_ORDER.map(sf => {
+          const x = L.runs.find(q => q.surface === sf);
+          return x ? [SURF_NAME[sf], num(x.g1.toFixed(2)), x.g2 ? num(x.g2.toFixed(2)) : 'נעצר', num(`${x.reach.toFixed(1)} מ׳`), num(`${Math.round(x.drift * 100)} ס״מ`)] : [SURF_NAME[sf]];
+        }),
       }) : null));
       if (L.phase === 'hypothesis') {
         if (L.hyp[me]) return s.set('wait', () => note(ctx, 'hypWait2', ['ההשערה נרשמה', 'מחכים לשאר הקבוצה…']));
@@ -313,13 +282,10 @@ function lab3(ctx, session) {
       // spectators: replay each new result locally (visual only)
       for (const r of L.results.slice(seen)) if (r.by !== me && !(session.host === me && session.player(r.by)?.bot)) labShot(ctx, r.mass);
       seen = L.results.length;
-      table.set(`t:${L.results.length}`, () => (L.results.length ? infoBoard(ctx, {
-        name: 'lab3Table', pos: TABLE_POS, w: 0.92, h: 0.5,
-        draw(g, W, H) {
-          const { ui } = ctx, min = ui.minPx(950, 1.2);
-          g.fillStyle = '#ffb43a'; ui.fitText(g, 'אחרי הפגיעה: כמה הכדור סטה מהקו?', { x: 20, y: 10, w: W - 40, h: 54, maxPx: 42, minPx: min, font: ui.FONT, weight: 800 });
-          L.results.forEach((r, i) => { g.fillStyle = '#ffffff'; ui.fitText(g, `${num(r.mass)} ק״ג ← סטייה ${num(r.deflection.toFixed(1))}° · ${num(r.pins)} פינים`, { x: 20, y: 74 + i * (H - 90) / 4, w: W - 40, h: (H - 90) / 4, maxPx: 34, minPx: min, font: ui.FONT, weight: 600 }); });
-        },
+      table.set(`t:${L.results.length}`, () => (L.results.length ? ctx.tv.table({
+        cols: [400, 560, 400],
+        head: ['מסת הכדור', 'סטייה מהקו', 'פינים'],
+        rows: L.results.map(r => [`${num(r.mass)} ק״ג`, num(`${r.deflection.toFixed(1)}°`), num(r.pins)]),
       }) : null));
       if (L.phase === 'predict') {
         if (L.predictions[me]) return s.set('wait', () => note(ctx, 'predWait', ['הניבוי נרשם', 'מחכים לשאר הקבוצה…']));
@@ -414,7 +380,7 @@ function summary(ctx, session) {
           `${p?.name}: ${num(p?.score ?? 0)} נקודות`,
           best ? `הזריקה הכי מהירה שלך: ${num(best.toFixed(1))} מ׳/ש׳` : 'תודה ששיחקת!',
           (p?.badges || []).length ? `תגים: ${p.badges.map(b => BADGES[b] || b).join(' · ')}` : 'נתראה בגביע הבא!',
-        ], 0.48));
+        ]));
       }
       return s.set('sentence', () => ask(ctx, {
         title: 'משפט הסיכום: בחרו את החלקים הנכונים',
@@ -444,7 +410,6 @@ export function createStages(ctx, session) {
       cur?.view.dispose();
       ctx.lane.rack.visible = !['lab1', 'lab2', 'lab3'].includes(st.stage);
       ctx.radar.clear();
-      ctx.radar.mesh.visible = st.stage !== 'summary';
       if (st.stage === 'lab1') ctx.radar.lab(['הדחיפה במכונה', 'נשנה את המסה', 'ונמדוד מהירות']);
       if (st.stage === 'lab2') ctx.radar.lab(['שני שערי מדידה', 'אחרי ⁦2⁩ מטרים', 'ואחרי ⁦16⁩ מטרים']);
       if (st.stage === 'lab3') ctx.radar.lab(['ברגע הפגיעה', 'מי מפעיל', 'כוח גדול יותר?']);

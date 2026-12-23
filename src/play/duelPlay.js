@@ -10,16 +10,12 @@ import { EV } from '../net/protocol.js';
 const SPEC = Object.fromEntries(BALLS.map(b => [b.id, b]));
 
 export function createDuelPlay(ctx, session) {
-  const { engine, ui, throws, lane } = ctx;
+  const { engine, throws, lane } = ctx;
   let started = null, go = false, partner = null, arrows = null, slowTimer = null;
 
-  const big = ui.panel({
-    w: 1.4, h: 0.6, ppm: 500, viewDist: 4, name: 'countdown', realWorld: true,
-    draw(g, W, H, text = '') { if (!text) return; g.fillStyle = '#ffb43a'; g.shadowColor = '#ff3fa4'; g.shadowBlur = 30; ui.fitText(g, text, { x: 20, y: 10, w: W - 40, h: H - 20, maxPx: 300, minPx: 40, font: ui.FONT, weight: 800 }); g.shadowBlur = 0; },
-  });
-  big.mesh.position.set(0, 2.2, -3.5); big.mesh.lookAt(0, 1.6, 1.2); big.mesh.visible = false;
-  engine.scene.add(big.mesh);
-  const say = (t, ms = 900) => new Promise(r => { big.redraw(t); big.mesh.visible = true; setTimeout(() => { if (ms) big.mesh.visible = false; r(); }, ctx.auto ? 120 : ms); });
+  // the countdown takes the whole TV
+  let sayId = 0;
+  const say = (t, ms = 900) => new Promise(r => { const id = ++sayId; ctx.tv.flash(t); setTimeout(() => { if (id === sayId) ctx.tv.flash(null); r(); }, ctx.auto ? 120 : ms); });
 
   const amAuthority = d => d.authority === session.me || (d.authority === null && session.host === session.me);
 
@@ -143,6 +139,6 @@ export function createDuelPlay(ctx, session) {
         started = key; go = true; say('זרוק!', 1200);
       }
     },
-    reset() { started = null; go = false; partner?.mesh.removeFromParent(); partner = null; arrows?.dispose(); arrows = null; ctx.timeScale = 1; clearTimeout(slowTimer); big.mesh.visible = false; },
+    reset() { started = null; go = false; partner?.mesh.removeFromParent(); partner = null; arrows?.dispose(); arrows = null; ctx.timeScale = 1; clearTimeout(slowTimer); sayId++; ctx.tv.flash(null); },
   };
 }

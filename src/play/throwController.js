@@ -3,11 +3,14 @@
 //   swing — grip a rack ball (from a distance too: it flies to the hand), swing, let go. The ball hangs on a capped
 //           spring, so a heavy one lags behind the hand (inertia you can feel).
 //   power — trigger (or click) a ball: it rolls to the line; hold the trigger / Space, release at the right power.
-//           Aim with the stick or the arrow keys. Also the accessibility option.
+//           The direction swings slowly: pressing locks it, so press when the arrows are straight (green). The stick
+//           or the arrow keys move the line. Also the accessibility option.
 import * as THREE from 'three';
 import { BALLS, LANE, handRelease, powerToHandSpeed } from '../game/model.js';
 import { holdStep, createVelocityTracker, classifyRelease, releaseVelocity, spinFromAngular, createHandPush } from '../game/throwMath.js';
 import { LINES } from '../game/script.js';
+import { sway, verdictText } from '../game/aim.js';
+import { createAimGuide } from './aimGuide.js';
 import { makeTween, ease } from '../core/tween.js';
 
 const SPEC = Object.fromEntries(BALLS.map(b => [b.id, b]));
@@ -27,6 +30,8 @@ export function createThrowController(ctx) {
   let remote = null;                 // { ball, last } while another player's throw is shown on this lane
   let resetTimer = null, resetBall = null;
   const aimState = { x: DEFAULT_LINE, deg: 0 };
+  const guide = createAimGuide(ctx);
+  const aimNow = () => ({ x: aimState.x, deg: aimState.deg + (charge ? charge.sway : held?.swing ? sway(held.t) : 0) });
   const say = (id, ms = 3200) => ui.subtitles.show('pinbot', LINES[id].text, ms);
   const busy = () => !!flight || resetting || launching || !!remote;
 
@@ -56,9 +61,13 @@ export function createThrowController(ctx) {
     if (h.push) {
       hand.y -= SPEC[h.id].radius * 0.65;
       const shot = h.push(now, h.pointer.hand.wrist.getWorldPosition(V));
-      lane.aim(shot.x, 0, true);
+      guide.show(shot.x, shot.deg, shot.live);
     }
     h.handTr.push(now, hand);
+    if (!h.push) {                                   // a free swing: the arrows follow the ball's own direction
+      const v = h.ballTr.velocity(), fast = v.z < -0.8;
+      if (fast) guide.show(THREE.MathUtils.clamp(h.s.p.x, -0.42, 0.42), Math.atan2(v.x, -v.z) * 180 / Math.PI); else guide.hide();
+    }
     h.s = holdStep(h.s, hand, h.handTr.velocity(), SPEC[h.id].mass, dt);
     b.mesh.position.set(h.s.p.x, h.s.p.y, h.s.p.z);
     h.ballTr.push(now, h.s.p);
@@ -91,9 +100,9 @@ export function createThrowController(ctx) {
         return;
       }
       h.mode = 'power';
-      return throwPowerNow(shot.power, { x: shot.x, deg: 0 });
+      return throwPowerNow(shot.power, { x: shot.x, deg: shot.deg });
     }
-    held = null;
+    held = null; guide.hide();
     if (busy()) { await lane.returnBall(h.id); return { kind: 'busy', ballId: h.id }; }
     const spec = SPEC[h.id];
     const bv = ballVel ?? h.ballTr.velocity();
@@ -118,28 +127,12 @@ export function createThrowController(ctx) {
   }
 
   // ---------------- power mode (trigger / click / Space) ----------------
-  const meter = ui.panel({
-    w: 0.6, h: 0.14, ppm: 900, viewDist: 1.2, name: 'powerMeter',
-    draw(g, W, H, p = 0) {
-      ui.rr(g, 3, 3, W - 6, H - 6, 26); g.fillStyle = '#0a0f24'; g.fill();
-      g.lineWidth = 5; g.strokeStyle = '#2ff3e0'; g.stroke();
-      const x0 = 24, w = W - 48;
-      const grd = g.createLinearGradient(x0 + w, 0, x0, 0);
-      grd.addColorStop(0, '#2ff3e0'); grd.addColorStop(0.6, '#ffb43a'); grd.addColorStop(1, '#ff3fa4');
-      g.fillStyle = '#1b2240'; g.fillRect(x0, H * 0.58, w, H * 0.26);
-      g.fillStyle = grd; g.fillRect(x0 + w * (1 - p), H * 0.58, w * p, H * 0.26);    // fills right → left (RTL)
-      g.fillStyle = '#fff';
-      ui.fitText(g, 'החזיקו, ושחררו בכוח הרצוי', { x: x0, y: 6, w, h: H * 0.48, maxPx: 34, minPx: ui.minPx(900, 1.2), font: ui.FONT, weight: 700 });
-    },
-  });
-  meter.mesh.visible = false; meter.mesh.material.transparent = false; meter.mesh.material.alphaTest = 0.5;
-  engine.scene.add(meter.mesh);
   let charge = null;   // { t }
 
   async function selectPower(id, as = undefined, pointer = null) {
     if (busy() || held || lane.balls[id].returning) return false;
     if (!as && !hooks.canThrow(id)) { say('wait'); return false; }     // a bot's throw (as) is the host's job
-    const selection = { id, mode: 'power', ready: false, as, pointer };
+    const selection = { id, mode: 'power', ready: false, as, pointer, t: 0, swing: !as && !ctx.auto };
     held = selection;
     sound.click();
     const b = lane.balls[id];
@@ -147,21 +140,19 @@ export function createThrowController(ctx) {
     await tween(450, k => { if (held === selection) b.mesh.position.lerpVectors(from, to, k); }, ease.inOut);
     if (held !== selection) return false;
     held.ready = true;
-    meter.mesh.position.set(aimState.x - 0.42, 1.28, 0.15); meter.mesh.lookAt(0, 1.4, 1.2);
-    meter.redraw(0); meter.mesh.visible = true;
-    lane.aim(aimState.x, THREE.MathUtils.degToRad(aimState.deg), true);
+    guide.show(aimState.x, aimState.deg, 0);
     return true;
   }
-  function startCharge(src = null) { if (held?.mode === 'power' && held.ready && !charge && !busy()) charge = { t: 0, src }; }
+  function startCharge(src = null) { if (held?.mode === 'power' && held.ready && !charge && !busy()) charge = { t: 0, src, sway: held.swing ? sway(held.t) : 0 }; }      // pressing locks the direction
   const powerAt = t => 0.5 - 0.5 * Math.cos(2 * Math.PI * 0.8 * t);
   async function releaseCharge(src = null) {
     if (!charge || (charge.src && src && charge.src !== src)) return null;     // only the hand that charged ends it
-    const p = powerAt(charge.t); charge = null;
-    return throwPowerNow(p);
+    const p = powerAt(charge.t), aim = aimNow(); charge = null;
+    return throwPowerNow(p, aim);
   }
   async function throwPowerNow(power, aim = aimState) {
     const h = held; if (!h || h.mode !== 'power') return null;
-    held = null; meter.mesh.visible = false; lane.aim(0, 0, false);
+    held = null; guide.hide();
     if (busy()) { await lane.returnBall(h.id); return { kind: 'busy', ballId: h.id }; }
     launching = true;
     const spec = SPEC[h.id], b = lane.balls[h.id];
@@ -170,15 +161,13 @@ export function createThrowController(ctx) {
     await tween(220, k => b.mesh.position.lerpVectors(from, pos, k), ease.inOut);
     const speed = handRelease(powerToHandSpeed(power), spec.mass);
     const a = THREE.MathUtils.degToRad(aim.deg);
-    return launch(h.id, { x: pos.x, y: pos.y, z: pos.z }, { x: Math.sin(a) * speed, y: 0, z: -Math.cos(a) * speed }, 0, 'throw', h.as);
+    return launch(h.id, { x: pos.x, y: pos.y, z: pos.z }, { x: Math.sin(a) * speed, y: 0, z: -Math.cos(a) * speed }, 0, 'throw', h.as, power);
   }
   function nudge(dx, ddeg) {
     aimState.x = THREE.MathUtils.clamp(aimState.x + dx, -0.4, 0.4);
     aimState.deg = THREE.MathUtils.clamp(aimState.deg + ddeg, -3, 3);
     if (held?.mode === 'power' && held.ready) {
       const b = lane.balls[held.id]; b.mesh.position.x = aimState.x;
-      meter.mesh.position.x = aimState.x - 0.42;
-      lane.aim(aimState.x, THREE.MathUtils.degToRad(aimState.deg), true);
     }
   }
 
@@ -221,7 +210,7 @@ export function createThrowController(ctx) {
   }
 
   // ---------------- flight ----------------
-  async function launch(id, pos, vel, spin, kind, as = undefined) {
+  async function launch(id, pos, vel, spin, kind, as = undefined, power = null) {
     const spec = SPEC[id];
     if (!as && hooks.interceptLaunch({ ballId: id, pos, vel, spin })) { launching = false; await lane.returnBall(id); return { kind: 'sent', ballId: id }; }
     launching = true;
@@ -233,7 +222,8 @@ export function createThrowController(ctx) {
       return { kind: 'refused', ballId: id };
     }
     if (kind === 'lofted') say('lofted');
-    radar.clear();
+    radar.rolling(id);
+    radar.verdict(verdictText({ x: pos.x, deg: Math.atan2(vel.x, -vel.z) * 180 / Math.PI, power }));
     lane.setActive(id);
     sim.launch({ ball: spec, pos, vel, spin });
     launchCount++;
@@ -297,7 +287,7 @@ export function createThrowController(ctx) {
   function cancelHold() {
     const h = held; held = null; charge = null;
     input.clearGrab(h?.pointer);
-    meter.mesh.visible = false; lane.aim(0, 0, false);
+    guide.hide();
     if (h) lane.returnBall(h.id);
   }
   engine.renderer.xr.addEventListener('sessionend', () => cancelHold());
@@ -309,7 +299,7 @@ export function createThrowController(ctx) {
     if (held?.id === ballId) cancelHold();          // that ball is going down the lane: let go of it
     remote = { ball: ballId, last: performance.now() };
     lane.setActive(ballId);
-    radar.clear();
+    radar.rolling(ballId);
   }
   function remoteFrame(s) {
     if (!remote) return;
@@ -337,13 +327,16 @@ export function createThrowController(ctx) {
     if (held && !held.as && (input.modal || ctx.gameState?.eyes || !hooks.canThrow(held.id))) cancelHold();
     if (remote && performance.now() - remote.last > 3000) remoteCancel();     // the stream died: don't stay frozen
     if (held?.mode === 'swing') updateSwing(dt);
-    if (charge) { charge.t += dt; meter.redraw(powerAt(charge.t)); }
+    if (held?.mode === 'power' && held.ready) {
+      if (charge) charge.t += dt; else held.t += dt;
+      const a = aimNow(); guide.show(a.x, a.deg, charge ? powerAt(charge.t) : 0);
+    }
     xrStick(dt);
     if (flight) updateFlight(dt);
   });
 
   return {
-    hooks,
+    hooks, guide,
     onResult(fn) { resultFns.add(fn); return () => resultFns.delete(fn); },
     get busy() { return busy(); },
     get launched() { return launchCount > 0; },

@@ -9,7 +9,7 @@ import { placeStanding } from './core/standing.js';
 import { buildHall } from './world/hall.js';
 import { buildLane } from './world/laneScene.js';
 import { enablePcQuality } from './world/pcQuality.js';
-import { createRadar } from './ui/radar.js';
+import { createTv } from './ui/tv.js';
 import { createBowlSound } from './fx/bowlSound.js';
 import { loadRapier, createLaneSim } from './sim/laneSim.js';
 import { createThrowController } from './play/throwController.js';
@@ -70,7 +70,7 @@ async function boot() {
   const R = await loadRapier();
   ctx.laneSim = createLaneSim(R, { surface: 'oil' });
   ctx.laneSim.reset();
-  ctx.radar = createRadar(ui, engine.scene);
+  ctx.tv = ctx.radar = createTv(ui, engine);      // one screen for everything
   ctx.hall.bakeReflections(engine.renderer, ctx.lane.glossy);
   ctx.R = R;
   ctx.sim = ctx.laneSim;                       // the controller keeps this sim (swappable per tournament card)
@@ -141,7 +141,7 @@ async function start(vr) {
     }
   } else if (!ctx.started) {
     $('hint').hidden = false;
-    $('hint').textContent = 'לחיצה על כדור · רווח: להחזיק ולשחרר · חצים: כיוון · גרירה: להסתכל';
+    $('hint').textContent = 'לחצו על כדור · החזיקו רווח כשהחיצים ירוקים · שחררו כשהמד בירוק · חיצי המקלדת מזיזים את הקו';
     setTimeout(() => { $('hint').hidden = true; }, 9000);
   }
   if (ctx.started) return;        // re-entering VR after the headset slept: never start twice

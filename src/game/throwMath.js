@@ -9,7 +9,7 @@ export function createHandPush() {
   let originX;
   return (time, wrist) => {
     originX ??= wrist.x;
-    samples.push({ time, z: wrist.z });
+    samples.push({ time, x: wrist.x, z: wrist.z });
     while (samples.length > 1 && time - samples[0].time > 240) samples.shift();
     let start = samples[0], closest = start.z;
     for (const sample of samples) {
@@ -20,7 +20,10 @@ export function createHandPush() {
     const speed = distance / Math.max(0.08, elapsed / 1000);
     const forward = distance >= 0.07 && elapsed >= 40 && wrist.z - closest < 0.025;
     const x = Math.max(-0.4, Math.min(0.4, 0.06 + wrist.x - originX));
-    return { x, power: forward ? Math.min(1, speed / 1.6) : null };
+    // A crooked push sends the ball a little to that side: 6° of slack, then an eighth of the angle.
+    const slant = distance >= 0.03 ? Math.atan2(wrist.x - start.x, distance) * 180 / Math.PI : 0;
+    const deg = Math.sign(slant) * Math.min(3, Math.max(0, Math.abs(slant) - 6) * 0.125);
+    return { x, deg, live: distance >= 0.03 ? Math.min(1, speed / 1.6) : 0, power: forward ? Math.min(1, speed / 1.6) : null };
   };
 }
 
