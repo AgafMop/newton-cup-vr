@@ -39,6 +39,7 @@ export function createThrowController(ctx) {
   const V = new THREE.Vector3(), Q = new THREE.Quaternion(), Qprev = new THREE.Quaternion(), Qd = new THREE.Quaternion();
   function startSwing(id, holder, pointer) {
     if (busy() || held || lane.balls[id].returning) return false;
+    if (ctx.walk?.away) { ctx.walk.home(); return false; }          // balls are thrown from the line
     if (!hooks.canThrow(id)) { say('wait'); return false; }
     const b = lane.balls[id];
     held = {
@@ -131,6 +132,7 @@ export function createThrowController(ctx) {
 
   async function selectPower(id, as = undefined, pointer = null) {
     if (busy() || held || lane.balls[id].returning) return false;
+    if (!as && ctx.walk?.away && !ctx.auto) { ctx.walk.home(); return false; }
     if (!as && !hooks.canThrow(id)) { say('wait'); return false; }     // a bot's throw (as) is the host's job
     const selection = { id, mode: 'power', ready: false, as, pointer, t: 0, swing: !as && !ctx.auto };
     held = selection;
@@ -339,6 +341,7 @@ export function createThrowController(ctx) {
     hooks, guide,
     onResult(fn) { resultFns.add(fn); return () => resultFns.delete(fn); },
     get busy() { return busy(); },
+    get holding() { return !!held && !held.as; },
     get launched() { return launchCount > 0; },
     remoteBegin, remoteFrame, remoteEnd, remoteCancel, cancelHold, flushReset,
     get sim() { return sim; },

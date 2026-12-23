@@ -10,7 +10,8 @@ export function createHud(ctx, session) {
   /** The task card, with the words that fit how this player throws. */
   function task() {
     const c = taskCard(state, session.me);
-    if (state.stage === 'lobby' && controls === 'hands') { c.how = 'הצביעו על ״מוכנים״ וצבטו'; c.why = 'הצמידו אגודל ואצבע לבחירה.'; }
+    if (state.stage === 'lobby') c.why = 'אפשר לטייל באולם: לחצו על הרצפה.';
+    if (state.stage === 'lobby' && controls === 'hands') { c.how = 'הצביעו על ״מוכנים״ וצבטו'; c.why = 'לטיול באולם: צבטו על הרצפה.'; }
     if (['warmup', 'tournament'].includes(state.stage) && state[state.stage]?.turn === session.me && state[state.stage].phase === 'bet') {
       c.how = {
         hands: 'צבטו כדור מימין, דחפו קדימה ושחררו',

@@ -31,13 +31,14 @@ port 8080: the server refuses other origins.
 
 ## Art (Blender 5.1 → baked light)
 ```bash
-blender -b --factory-startup --python blender/build_hall.py -- --bake 2048 --samples 40   # the hall + raw lightmap
-blender -b --factory-startup --python blender/denoise_lightmap.py                         # → assets/hall_lightmap.webp
+blender -b --factory-startup --python blender/build_hall.py    # the hall + raw light: lamps, and daylight (add -- --only daylight for that one)
+blender -b --factory-startup --python blender/denoise_lightmap.py -- --map lightmap       # → assets/hall_lightmap.webp (again with --map daylight)
 node tools/optimize.mjs blender/cache/hall_raw.glb assets/hall.glb
 SHOT_TAG=x npx playwright test -c playwright.gpu.config.js                                # look at it → .superpowers/look-gpu
 node tools/cover-shots.mjs                                                                # assets/cover.jpg, og.jpg
 ```
-Sky: "Qwantani Dusk 2" by Poly Haven (CC0). Sign lettering: Secular One (SIL OFL).
+Views outside: `python tools/build_views.py` → `assets/views/` (land only; `src/world/scenery.js` paints every sky, rain and snow).
+From Poly Haven (CC0): "Klippad Sunrise 2" (desert), "Simons Town Rocks" (sea), "Stierberg Sunrise" (snow), "Sunset JHB Central" (city). Sign lettering: Secular One (SIL OFL).
 
 ## The game (stages)
 lobby → warm-up (turns, bets with confidence, "does one strike prove it?") → Lab 1 "the same push" (Newton 2:
@@ -64,7 +65,12 @@ ball speeds at the gates, not measured hand speeds. The controller swing retains
 | aim (power) | right stick | arrow keys |
 | choose on a board | trigger | click |
 | recenter | right stick press | — |
+| walk in the hall | point at the floor, trigger or pinch | click the floor |
+| turn | left stick | drag |
+| choose landscape, hour, weather | "נוף" tag on the left wrist | "נוף והליכה" button |
+| back to the lane | the "חזרה למסלול" button | the same, or H |
 
 ## URL flags
+`?view=desert|sea|snow|city` · `?time=day|dusk|night` · `?weather=clear|cloudy|rain|snow` what is outside (otherwise the last choice on this device).
 `?solo` no server · `?lane=N` · `?name=…` · `?server=URL` · `?free` free throwing, no game · `?quality=quest` no PC
 post-processing · `?test` audits + `window.__ctx` (implies fast `?auto` play) · `?look` art hooks with the PC tier on.

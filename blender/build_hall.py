@@ -237,8 +237,9 @@ B(HX * 2, .05, .1, 0, WY0, ZB - .05, 'walnut', .012)
 def area(x, y, z, sx, sy, watts, col, to):
     l = bpy.data.lights.new('A', 'AREA'); l.shape = 'RECTANGLE'; l.size, l.size_y = sx, sy; l.energy = watts; l.color = lin(col)
     o = link(bpy.data.objects.new('A', l)); o.location = V(x, y, z); o.rotation_euler = (V(*to) - V(x, y, z)).to_track_quat('-Z', 'Y').to_euler(); return o
-for s, w, c in ((-1, 420, '#a99bff'), (1, 640, '#ffab7a')):                   # dusk through the windows
-    o = area(s * (HX + .7), 2.2, (WZ0 + WZ1) / 2, WZ0 - WZ1, 1.7, w, c, (0, .4, (WZ0 + WZ1) / 2)); o.rotation_euler = (math.radians(68), 0, math.radians(90 * s)); 
+SKY = {}
+for s, w, c in ((-1, 640, '#ffffff'), (1, 640, '#ffffff')):                   # the sky through each side's windows: white, baked apart, tinted at run time
+    o = SKY[s] = area(s * (HX + .7), 2.2, (WZ0 + WZ1) / 2, WZ0 - WZ1, 1.7, w, c, (0, .4, (WZ0 + WZ1) / 2)); o.rotation_euler = (math.radians(68), 0, math.radians(90 * s)); 
 for s in (-1, 1):                                                               # warm coves washing the ribs
     o = area(s * (HX - .25), 3.3, (ZB + MASK) / 2, ZB - MASK - 1, .12, 230, '#ffb870', (0, 4, 0)); o.rotation_euler = (math.radians(180 - 28), 0, math.radians(90 * s))
 for x in LANES: area(x, 1.0, MASK + .02, 1.3, .1, 15, '#fff0dc', (x, 0, -18.4))
@@ -246,7 +247,7 @@ for x in LANES: area(x, 3.5, -3.5, .3, 2.5, 17, '#ffdcae', (x, 0, -3.5)); area(x
 for x in (-4, 0, 4): area(x, 3.5, 1.9, 1.2, .4, 48, '#ffe0b8', (x, 0, 1.8)); area(x, 2.0, 6.03, .4, .4, 26, '#ffd39a', (x, 0, 6.03))
 for x in (-4.05, 0, 4.05): area(x, 3.5, 6.6, 2.6, .15, 42, '#ffe2bd', (x, 1.9, ZB))
 area(0, 3.3, MASK + 1.6, 12, .2, 110, '#ffcfae', (0, 1.9, MASK))
-wd = bpy.data.worlds.new('W'); bpy.context.scene.world = wd; wd.use_nodes = True; wd.node_tree.nodes['Background'].inputs[0].default_value = (.35, .22, .5, 1); wd.node_tree.nodes['Background'].inputs[1].default_value = .5
+wd = bpy.data.worlds.new('W'); bpy.context.scene.world = wd; wd.use_nodes = True; wd.node_tree.nodes['Background'].inputs[0].default_value = (.35, .22, .5, 1); wd.node_tree.nodes['Background'].inputs[1].default_value = .14
 
 def tris(objs): return sum(len(p.vertices) - 2 for o in objs for p in o.data.polygons)
 print('TRIS static', tris(ST), 'glow', tris(GL))
@@ -256,11 +257,22 @@ if A.get('preview'):
         preview_camera(V(*loc), V(*at), lens); render_preview(os.path.join(CACHE, f'hall_{n_}.png'), 640, 360, samples=20)
     sys.exit(0)
 hall = join(ST, 'HALL_static'); glow = join(GL, 'HALL_glow')
-size = int(A.get('bake', 2048)); lightmap_uv(hall, margin=0.0012)
-img = bake_lightmap(hall, size, int(A.get('samples', 192)))
+size, smp = int(A.get('bake', 2048)), int(A.get('samples', 192)); lightmap_uv(hall, margin=0.0012)
 import numpy as np
-px = np.empty(size * size * 4, dtype=np.float32); img.pixels.foreach_get(px); np.save(os.path.join(CACHE, 'lightmap.npy'), px.reshape(size, size, 4)[:, :, :3].astype(np.float16))
-print('LIGHTMAP mean', px.reshape(-1, 4)[:, :3].mean(0), 'p99', np.percentile(px.reshape(-1, 4)[:, :3], 99))
-save_image(img, os.path.join(HERE, '..', 'assets', 'hall_lightmap.webp'), quality=90, scale=0.5)
+lights = [o for o in bpy.data.objects if o.type == 'LIGHT']
+def bake(name, on, n, samples):
+    for l in lights: l.hide_render = l not in on
+    img = bake_lightmap(hall, n, samples, name); px = np.empty(n * n * 4, dtype=np.float32); img.pixels.foreach_get(px)
+    px = px.reshape(n, n, 4)[:, :, :3]; print('LIGHTMAP', name, px.reshape(-1, 3).mean(0), np.percentile(px, 99)); return px
+# two maps: the lamps in colour; the daylight as red = left windows, green = right windows (src/world/hall.js adds them up)
+# --only daylight: keep the lamp map of the last run (the same script gives the same UVs)
+if A.get('only') != 'daylight': np.save(os.path.join(CACHE, 'lightmap.npy'), bake('lamps', [l for l in lights if l not in SKY.values()], size, smp).astype(np.float16))
+wd.node_tree.nodes['Background'].inputs[1].default_value = 0
+# the neon belongs to the lamps: dark while the daylight is baked, or it would be counted three times
+neon = [(i, i.default_value) for m in bpy.data.materials if m.use_nodes for nd in m.node_tree.nodes for i in nd.inputs if (i.name == 'Emission Strength' or (nd.type == 'EMISSION' and i.name == 'Strength')) and not i.is_linked]
+for i, _ in neon: i.default_value = 0
+left, right = (bake(f'sky{k}', [SKY[k]], size, smp // 3).mean(2) for k in (-1, 1))
+np.save(os.path.join(CACHE, 'daylight.npy'), np.dstack([left, right, np.zeros_like(left)]).astype(np.float16))
+for i, v in neon: i.default_value = v
 export_glb(os.path.join(CACHE, 'hall_raw.glb'), [hall, glow])
 print('DONE')

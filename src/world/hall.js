@@ -1,6 +1,6 @@
-// "Newton Lanes": a retro bowling hall at dusk. The building is one Blender model (blender/build_hall.py) with its light
-// baked into a lightmap; here it gets canvas textures (lanes, carpet, mural, posters), neon glow, the sky outside the
-// windows, and reflections: one cube map of the hall, box-projected so the lanes mirror the neon and windows in the right
+// "Newton Lanes": a retro bowling hall. The building is one Blender model (blender/build_hall.py) with its light
+// baked into a lightmap; here it gets canvas textures (lanes, carpet, mural, posters), neon glow, the view outside the
+// windows (scenery.js), and reflections: one cube map of the hall, box-projected so the lanes mirror the neon and windows in the right
 // place. No real-time lights fall on the building, which is what keeps it cheap on the Quest.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -8,10 +8,11 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { LANE, pinSpots } from '../game/model.js';
 import { laneWood, approachWood, carpet, stars, softDot, mural, posters, scoreScreen } from './textures.js';
 import { pinGeometry, pinMaterial } from './pinMesh.js';
+import { createScenery } from './scenery.js';
 
 export const LANE_PITCH = 1.8;
 export const LANES_X = [-3, -2, -1, 0, 1, 2, 3].map(k => k * LANE_PITCH);
-export const TUNE = { lightMap: 6.6, sky: 0.85, sunYaw: 96 };
+export const TUNE = { lightMap: 6.6 };
 const LANE_LEN = 19.4, APPROACH = 4.6;
 const PROBE = new THREE.Vector3(0, 1.3, -6.5);                                      // where the reflections are captured
 const BOX = [new THREE.Vector3(-6.6, 0, -18.95), new THREE.Vector3(6.6, 3.95, 8)];   // the hall's walls
@@ -21,9 +22,27 @@ const REFLECT = { M_lane: 3.4, M_approach: 2.4, M_gutter: 2, M_cream: 1.6, M_tea
 
 const TINT = { M_brass: 0xf0c987, M_gold: 0xffd27a, M_leather: 0x9a4a3a };
 
+// Two baked maps: the lamps in colour, and the daylight (red = through the left windows, green = the right ones), tinted
+// by the hour and the weather outside.
+const LIGHT = { map: { value: null }, left: { value: new THREE.Vector3() }, right: { value: new THREE.Vector3() }, lamps: { value: 1 } };
+function lit(sh) {
+  Object.assign(sh.uniforms, { dayMap: LIGHT.map, dayL: LIGHT.left, dayR: LIGHT.right, lampK: LIGHT.lamps });
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+uniform sampler2D dayMap; uniform vec3 dayL, dayR; uniform float lampK;
+vec3 hallLight(vec3 lamps, vec2 at) { vec4 d = texture2D(dayMap, at); return lamps * lampK + dayL * d.r + dayR * d.g; }`);
+}
+const LM = 'lightMapTexel.rgb * lightMapIntensity', LM_LIT = 'hallLight(lightMapTexel.rgb, vLightMapUv) * lightMapIntensity';
+/** Matte baked surface: albedo x light. */
+function matte(mat) {
+  mat.onBeforeCompile = sh => { lit(sh); sh.fragmentShader = sh.fragmentShader.replace(LM, LM_LIT); };
+  mat.customProgramCacheKey = () => 'hall-matte';
+  return mat;
+}
+
 /** Baked surface: diffuse light only from the lightmap, plus a box-projected reflection of the hall. */
 function baked(mat) {
   mat.onBeforeCompile = sh => {
+    lit(sh);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHall;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvHall = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     const v = p => `vec3(${p.x.toFixed(3)}, ${p.y.toFixed(3)}, ${p.z.toFixed(3)})`;
@@ -39,7 +58,7 @@ vec3 hallRadiance(const in vec3 viewDir, const in vec3 normal, const in float ro
 }
 #endif`)
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/NUM_(DIR|POINT|SPOT|RECT_AREA|HEMI)_LIGHTS/g, '0'))
-      .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps
+      .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace(LM, LM_LIT)
         .replace('iblIrradiance += getIBLIrradiance( geometryNormal );', '')
         .replace('getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )', 'hallRadiance( geometryViewDir, geometryNormal, material.roughness )'));
   };
@@ -52,11 +71,12 @@ const image = url => new THREE.TextureLoader().loadAsync(url);
 export async function buildHall(engine) {
   const { scene, renderer } = engine;
   const group = new THREE.Group(); group.name = 'hall';
-  const [gltf, lightMap, sky] = await Promise.all([
-    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('assets/hall.glb'), image('assets/hall_lightmap.webp'), image('assets/dusk.webp'),
+  const [gltf, lightMap, daylight] = await Promise.all([
+    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('assets/hall.glb'), image('assets/hall_lightmap.webp'), image('assets/hall_daylight.webp'),
     document.fonts?.load ? Promise.race([document.fonts.load('800 40px Heebo', 'א1'), new Promise(r => setTimeout(r, 2500))]).catch(() => {}) : null,
   ]);
   lightMap.flipY = false; lightMap.channel = 1; lightMap.colorSpace = THREE.SRGBColorSpace; lightMap.anisotropy = 2;
+  daylight.flipY = false; daylight.colorSpace = THREE.SRGBColorSpace; LIGHT.map.value = daylight;
   const aniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
 
   const canvasMap = {
@@ -81,16 +101,13 @@ export async function buildHall(engine) {
       if (name === 'M_lane' || name === 'M_approach') m.color.set(0xd6c6b4);      // lacquer: part of the light goes to the mirror
       if (TINT[name]) m.color.set(TINT[name]);
       if (m.map) m.map.anisotropy = /lane|approach/.test(name) ? aniso : 2;
-      if (shiny) { m.envMapIntensity = REFLECT[name]; reflective.push(baked(m)); }
+      if (shiny) { m.envMapIntensity = REFLECT[name]; reflective.push(baked(m)); } else if (m.lightMap) matte(m);
       o.material = m;
     }
     o.matrixAutoUpdate = false; o.updateMatrix();
   });
   group.add(gltf.scene);
 
-  // ---- the sky outside the windows: the sun's glow is ahead on the right ----
-  sky.mapping = THREE.EquirectangularReflectionMapping; sky.colorSpace = THREE.SRGBColorSpace;
-  scene.background = sky; scene.backgroundIntensity = TUNE.sky; scene.backgroundRotation.set(0, THREE.MathUtils.degToRad(TUNE.sunYaw), 0);
   scene.fog = null;
 
   // ---- neighbour pins (instanced) + their soft shadows ----
@@ -111,20 +128,41 @@ export async function buildHall(engine) {
   group.add(key, key.target);
   scene.add(group);
 
-  /** Render the hall once into a cube map: the reflection on the building, and the light on everything that moves. */
-  function bakeReflections(rend, extra = []) {
+  /** Render the hall into a cube map: the reflection on the building, and the light on everything that moves. Again
+   *  after every change outside the windows. `hide`: what must not be frozen into the mirror (the TV's picture). */
+  let env = null, extra = () => [];       // extra(): the glossy materials in use now (a highlight clones them)
+  function bakeReflections(rend, also = extra, hide = []) {
+    extra = also;
+    const was = hide.map(o => o.visible); hide.forEach(o => { o.visible = false; });
     const rt = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType });
     const cam = new THREE.CubeCamera(0.1, 80, rt); cam.position.copy(PROBE);
     scene.add(cam); cam.update(rend, scene); scene.remove(cam);
-    const pmrem = new THREE.PMREMGenerator(rend);
-    const env = pmrem.fromCubemap(rt.texture).texture;
+    hide.forEach((o, i) => { o.visible = was[i]; });
+    const pmrem = new THREE.PMREMGenerator(rend), old = env;
+    env = pmrem.fromCubemap(rt.texture);
     pmrem.dispose(); rt.dispose();
-    for (const mt of reflective) { mt.envMap = env; mt.needsUpdate = true; }
-    for (const mt of extra) { mt.envMap = env; mt.envMapIntensity = 1.9; mt.needsUpdate = true; }
-    pinMaterial(env);
-    scene.environment = env;            // avatars, gloves, the lab machine
-    return env;
+    const put = mt => { mt.envMap = env.texture; if (!old) mt.needsUpdate = true; };      // same shader afterwards: only the picture changes
+    for (const mt of reflective) put(mt);
+    for (const mt of extra()) { mt.envMapIntensity = 1.9; put(mt); }
+    pinMaterial(env.texture);
+    scene.environment = env.texture;            // avatars, gloves, the lab machine
+    old?.dispose();
+    return env.texture;
   }
 
-  return { group, bakeReflections };
+  // ---- the view outside, and the light it sends in ----
+  const scenery = createScenery(engine);
+  let view = null;
+  async function setView(next, { fade = true, hide = [] } = {}) {
+    const fresh = await scenery.load(next.view);
+    if (fade) await engine.fade(1, 220);
+    const k = scenery.apply(next, fresh); view = { ...next };
+    LIGHT.left.value.set(...k.inL); LIGHT.right.value.set(...k.inR); LIGHT.lamps.value = k.lamps;
+    key.color.set(k.key[0]); key.intensity = k.key[1];
+    if (fade || env) bakeReflections(renderer, extra, hide);
+    if (fade) await engine.fade(0, 320);
+    return view;
+  }
+
+  return { group, bakeReflections, setView, get view() { return view; }, scenery };
 }

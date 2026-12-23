@@ -5,7 +5,7 @@ import { createGlove } from './glove.js';
 
 export function createAvatars(engine, ui) {
   const peers = new Map();       // id -> { group, head, hands:[l,r], label, target, name, color }
-  const tmpQ = new THREE.Quaternion(), cam = new THREE.Vector3();
+  const tmpQ = new THREE.Quaternion(), tmpV = new THREE.Vector3(), cam = new THREE.Vector3();
 
   function make(id, name, color) {
     const col = new THREE.Color(color);
@@ -51,9 +51,10 @@ export function createAvatars(engine, ui) {
       if (!p.target) { p.group.visible = false; continue; }
       p.group.visible = true;
       const t = p.target;
+      const far = Math.min(1, Math.max(0, Math.hypot(t[0], t[2] - 1.2) - 0.9)), at = tmpV.copy(p.offset).multiplyScalar(1 - far);     // someone walking in the hall is shown where they really are
       [p.head, ...p.hands].forEach((o, n) => {
         const i = n * 7;
-        o.position.lerp(new THREE.Vector3(t[i], t[i + 1], t[i + 2]).add(p.offset), p.fresh ? 1 : k);
+        o.position.lerp(new THREE.Vector3(t[i], t[i + 1], t[i + 2]).add(at), p.fresh ? 1 : k);
         tmpQ.set(t[i + 3], t[i + 4], t[i + 5], t[i + 6]).normalize();
         o.quaternion.slerp(tmpQ, p.fresh ? 1 : k);
       });

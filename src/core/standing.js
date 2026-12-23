@@ -5,10 +5,11 @@ import * as THREE from 'three';
 
 export function placeStanding(engine, { x = 0, z = 1.0, yaw = 0 } = {}) {
   const { rig, camera, renderer } = engine;
+  const start = { x, z, yaw };             // the player's spot at the line; x, z, yaw = where they stand now
   rig.position.set(x, 0, z); rig.rotation.set(0, yaw, 0);
   const desk = { yaw: 0, pitch: -0.115 };
   // desktop: the eye a little back (z + 0.4) so the rack is in view
-  const apply = () => { if (!engine.isXR()) { camera.position.set(0, 1.6, 0.4); camera.rotation.set(desk.pitch, desk.yaw, 0, 'YXZ'); } };
+  const apply = () => { if (!engine.isXR()) { camera.position.set(0, 1.6, x === start.x && z === start.z ? 0.4 : 0); camera.rotation.set(desk.pitch, desk.yaw, 0, 'YXZ'); } };
   apply();
 
   const canvas = renderer.domElement;
@@ -16,7 +17,7 @@ export function placeStanding(engine, { x = 0, z = 1.0, yaw = 0 } = {}) {
   canvas.addEventListener('pointerdown', e => { if (e.button === 0) drag = { x: e.clientX, y: e.clientY }; });
   addEventListener('pointerup', () => { drag = null; });
   const look = (dx, dy) => {
-    desk.yaw = THREE.MathUtils.clamp(desk.yaw - dx * 0.0035, -1.3, 1.3);
+    desk.yaw = desk.yaw - dx * 0.0035;
     desk.pitch = THREE.MathUtils.clamp(desk.pitch - dy * 0.0035, -1.1, 0.6);
     apply();
   };
@@ -42,6 +43,27 @@ export function placeStanding(engine, { x = 0, z = 1.0, yaw = 0 } = {}) {
     // within view whether the player starts seated or standing.
     rig.position.y += THREE.MathUtils.clamp(head.y, 1.46, 1.68) - head.y;
   }
+  /** Stand at (nx, nz); yaw = null keeps looking the same way. Head height is never touched. */
+  function goTo(nx, nz, nyaw = null) {
+    x = nx; z = nz;
+    if (!engine.isXR()) {
+      if (nyaw !== null) { desk.yaw = nyaw; desk.pitch = -0.115; }
+      rig.position.set(x, 0, z); apply();
+      return;
+    }
+    if (nyaw !== null) {
+      fwd.set(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
+      rig.rotation.y += nyaw - Math.atan2(-fwd.x, -fwd.z); yaw = nyaw;
+    }
+    rig.updateMatrixWorld(true); camera.getWorldPosition(head);
+    rig.position.x += x - head.x; rig.position.z += z - head.z;
+  }
+  /** XR: turn in place, around the head. */
+  function turn(a) {
+    camera.getWorldPosition(head); const hx = head.x, hz = head.z;
+    rig.rotation.y += a; rig.updateMatrixWorld(true); camera.getWorldPosition(head);
+    rig.position.x += hx - head.x; rig.position.z += hz - head.z;
+  }
   let latch = false;
   engine.onFrame(() => {
     const ses = renderer.xr.getSession?.(); if (!ses) return;
@@ -55,6 +77,6 @@ export function placeStanding(engine, { x = 0, z = 1.0, yaw = 0 } = {}) {
     await engine.nextFrame();
     if (session === renderer.xr.getSession()) recenter();
   });
-  renderer.xr.addEventListener('sessionend', () => { rig.position.set(x, 0, z); rig.rotation.set(0, yaw, 0); apply(); });
-  return { recenter, desk };
+  renderer.xr.addEventListener('sessionend', () => { ({ x, z, yaw } = start); desk.yaw = 0; rig.position.set(x, 0, z); rig.rotation.set(0, yaw, 0); apply(); });
+  return { recenter, desk, goTo, turn };
 }

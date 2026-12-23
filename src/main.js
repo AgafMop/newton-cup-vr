@@ -1,5 +1,6 @@
 // Boot: engine → input/UI → the hall and our lane → physics → throwing. Milestone 1: one lane, free play.
 // URL flags:  ?test  audits + window.__ctx     ?solo  no server     ?quality=quest  no PC post-processing
+//             ?view=desert|sea|snow|city  ?time=day|dusk|night  ?weather=clear|cloudy|rain|snow   what is outside
 //             ?auto  faster resets (tests)     ?lane=N  ?name=…  ?server=URL  (network, milestone 1 task 7)
 import * as THREE from 'three';
 import { createEngine } from './core/engine.js';
@@ -20,6 +21,8 @@ import { createLaneLink } from './net/laneLink.js';
 import { createGlove } from './world/glove.js';
 import { createAvatars } from './world/avatars.js';
 import { createExitLab } from './ui/exitLab.js';
+import { createWalk } from './play/walk.js';
+import { createViewPanel, firstView } from './ui/viewPanel.js';
 import { createSession } from './play/session.js';
 import { createHud } from './stages/hud.js';
 import { createStages } from './stages/presenters.js';
@@ -71,10 +74,14 @@ async function boot() {
   ctx.laneSim = createLaneSim(R, { surface: 'oil' });
   ctx.laneSim.reset();
   ctx.tv = ctx.radar = createTv(ui, engine);      // one screen for everything
-  ctx.hall.bakeReflections(engine.renderer, ctx.lane.glossy);
+  await ctx.hall.setView(firstView(params), { fade: false });
+  ctx.sound.weather(ctx.hall.view.weather);
+  ctx.hall.bakeReflections(engine.renderer, () => Object.values(ctx.lane.balls).map(b => b.mesh.material), [ctx.tv.mesh]);
   ctx.R = R;
   ctx.sim = ctx.laneSim;                       // the controller keeps this sim (swappable per tournament card)
   ctx.throws = createThrowController(ctx);
+  ctx.walk = createWalk(ctx);
+  ctx.viewPanel = createViewPanel(ctx);
   addHands();
   let cfgKey = 'oil|9.8|1.53', pendingCfg = null;
   ctx.setLaneConfig = (cfg = {}) => {
@@ -153,7 +160,7 @@ async function start(vr) {
     ctx.duel = createDuelPlay(ctx, ctx.session);
     ctx.hud = createHud(ctx, ctx.session);
     ctx.stages = createStages(ctx, ctx.session);
-    ctx.session.onChange(st => { ctx.gameState = st; if (st.stage === 'summary' && st.summary?.answers?.[ctx.session.me]) window.__gameDone = true; });
+    ctx.session.onChange(st => { ctx.gameState = st; ctx.walk.game(st, ctx.session.me); if (st.stage === 'summary' && st.summary?.answers?.[ctx.session.me]) window.__gameDone = true; });
     ctx.gameState = ctx.session.state;
   }
   ctx.ready = true;

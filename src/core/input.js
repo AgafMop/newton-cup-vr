@@ -10,7 +10,7 @@ export function createInput(engine) {
   const targets = [];
   const ray = new THREE.Raycaster();
   ray.far = 12;
-  let enabled = true, modal = false;
+  let enabled = true, modal = false, lastPoint = null;
   const tip = new THREE.Vector3(), center = new THREE.Vector3();
 
   // ---- registration & hover highlight ----
@@ -80,7 +80,7 @@ export function createInput(engine) {
     const prev = p.hover;
     p.hover = obj;
     if (prev && !pointers.some(other => other.hover === prev)) setHover(prev, false);
-    if (obj) { setHover(obj, true); pulse(p); }
+    if (obj) { setHover(obj, true); if (!handlers.get(obj)?.quiet) pulse(p); }
   }
   function resetPointer(p) {
     hover(p, null);
@@ -121,7 +121,7 @@ export function createInput(engine) {
   canvas.addEventListener('click', e => {
     const dragged = down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6;
     if (dragged || e.detail > 1) return;          // a look-drag or the 2nd click of a double-click is not a selection
-    if (enabled && !engine.isXR() && mouse.hover) select(mouse.hover);
+    if (enabled && !engine.isXR() && mouse.hover) { lastPoint = mouse.hit; select(mouse.hover); }
   });
   document.addEventListener('pointerlockchange', () => {
     mouse.locked = document.pointerLockElement === canvas;
@@ -136,6 +136,7 @@ export function createInput(engine) {
   function select(obj, pointer) {
     const h = handlers.get(obj);
     if (!h || h.enabled === false) return;
+    if (pointer) lastPoint = pointer.hit;
     h.onSelect?.(obj, pointer);
   }
   function grab(p, obj, holder = p.ctrl) {
@@ -198,16 +199,18 @@ export function createInput(engine) {
         p.dot.visible = false;
         p.line.material.opacity = hit ? 0.85 : 0.32;
         p.line.scale.z = hit ? hit.distance : 0.42;
+        p.hit = hit ? hit.point : null;
         if (hit) { p.dot.visible = true; p.dot.position.copy(hit.point); }
         if (hand && !wasPinching && p.hand.pinching && live(obj)) {
           if (handlers.get(obj).grabbable) grab(p, obj, p.hand.anchor);
-          else select(obj);
+          else select(obj, p);
         }
       }
     } else {
       ray.setFromCamera(mouse.ndc, camera);
       if (mouse.grabbed && drag) drag.move(ray.ray);
       const hit = pick();
+      mouse.hit = hit ? hit.point : null;
       const obj = hit?.obj ?? null;
       if (obj !== mouse.hover) { if (mouse.hover) setHover(mouse.hover, false); if (obj) setHover(obj, true); mouse.hover = obj; }
       canvas.style.cursor = obj ? 'pointer' : 'default';
@@ -231,6 +234,10 @@ export function createInput(engine) {
     setEnabled(v) { enabled = v; if (!v) pointers.forEach(resetPointer); },
     /** The exit question is up: nothing else can be clicked. */
     setModal(v) { modal = v; if (v) pointers.forEach(resetPointer); },
+    /** Where the last selection hit, in the world. */
+    get point() { return lastPoint; },
+    /** Where a pointer is on `obj` right now, or null. */
+    pointOn(obj) { for (const p of engine.isXR() ? pointers : [mouse]) if (p.hover === obj && p.hit) return p.hit; return null; },
     clearGrab(p) { if (p) p.grabbed = null; },
     get usingHands() { return engine.isXR() && pointers.some(p => p.source?.hand); },
     get modal() { return modal; },

@@ -27,8 +27,21 @@ export function createBowlSound() {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
     o.connect(g).connect(a.destination); o.start(t); o.stop(t + d + 0.05);
   }
+  let air = null, sky = 'clear', awake = false;
+  /** Rain on the windows, or a soft wind with the snow: quiet, and only after a gesture unlocked the sound. */
+  function weather(kind = sky) {
+    sky = kind; if (!awake) return;
+    const a = ac(); if (!a) return;
+    if (!air) {
+      const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+      s.buffer = noiseBuf(a, 4); s.loop = true; f.type = 'lowpass'; g.gain.value = 0; s.connect(f).connect(g).connect(a.destination); s.start(); air = { f, g };
+    }
+    air.f.frequency.setTargetAtTime(kind === 'rain' ? 1500 : 260, a.currentTime, 0.3);
+    air.g.gain.setTargetAtTime({ rain: 0.028, snow: 0.03 }[kind] ?? 0, a.currentTime, 0.6);
+  }
   return {
-    unlock: () => ac(),
+    unlock: () => { awake = true; weather(); return ac(); },
+    weather,
     /** Continuous rolling rumble; level 0..1 (call every frame while rolling, 0 to stop). */
     roll(level) {
       const a = ac(); if (!a) return;
