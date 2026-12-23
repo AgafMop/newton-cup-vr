@@ -27,6 +27,7 @@ async function shot(ctx, mass, slowmo) {
     const off = engine.onFrame(dt => {
       const z0 = sim.state()[2];
       if (slowmo && !arrows && z0 < -18.05) {
+        if (ctx.gameState?.stage === 'lab3') ctx.radar.lab(['הכדור והפין', 'כוחות שווים בגודלם', 'בכיוונים מנוגדים']);
         const s = sim.state();
         arrows = forceArrows(ctx, new THREE.Vector3(s[7], 0.2, s[9] + 0.07));
         slow = ctx.auto ? 0.2 : 1.6;           // seconds of slow motion

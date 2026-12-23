@@ -37,12 +37,13 @@ export function taskCard(state, me) {
   const mine = id => id === me;
   switch (state.stage) {
     case 'lobby':
-      return card('מתכוננים', 'לחצו "מוכנים"', 'עומדים במקום. רק היד זזה.');
+      return card('מתכוננים', 'לחצו ״מוכנים״', 'נשארים במקום. רק היד זזה.');
     case 'warmup': case 'tournament':
       if (!st || st.phase === 'done') return card('מחכים לשלב הבא', '—', 'כל הכבוד!');
       if (st.phase === 'reflect') return card('שאלה: סטרייק אחד מוכיח שהכדור הכי טוב?', 'בחרו תשובה', 'זריקה אחת יכולה להטעות.');
       if (st.phase === 'result') return card('רואים מה קרה', '—', 'ההימור נבדק מול התוצאה.');
-      if (mine(st.turn)) return card('תורך לזרוק!', 'אחיזה: grip והנפה · או לחיצה על כדור', state.stage === 'tournament' ? 'בחרו כדור שמתאים לקלף.' : 'הרגישו: הכבד נגרר אחרי היד.');
+      if (st.phase === 'rolling') return card('הכדור בדרך', 'עקבו אחרי הכדור', 'בדקו את המהירות ליד הפינים.');
+      if (mine(st.turn)) return card('תורך לזרוק!', 'בחרו כדור מהמדף מימין', state.stage === 'tournament' ? 'בחרו כדור שמתאים לקלף.' : 'הרגישו איך הכדור הכבד נגרר אחרי היד.');
       return card('מהמרים לפני הזריקה', 'בחרו כמה פינים, וכמה אתם בטוחים', 'ניבוי לפני הראיה. אי אפשר לשנות אחרי.');
     case 'lab1':
       if (!st) break;
@@ -68,7 +69,7 @@ export function taskCard(state, me) {
     case 'duel': {
       if (!st || st.phase === 'done') return card('הדו-קרב נגמר', '—', 'כל הכבוד!');
       const pair = st.pairs[st.idx] || [];
-      if (pair.includes(me)) return st.phase === 'pick' ? card('בחרו כדור לדו-קרב', 'לחצו על כדור במדף', 'שניכם זורקים יחד לאותם פינים.')
+      if (pair.includes(me)) return st.phase === 'pick' ? card('בחרו כדור לדו-קרב', 'בחרו כדור בלוח משמאל', 'שניכם זורקים יחד לאותם פינים.')
         : card('זורקים יחד!', 'חכו ל"זרוק!" וזרקו', 'מי שמפיל יותר פינים מנצח.');
       return card('מהמרים מי ינצח', 'בחרו את המנצח', 'כבד? מהיר? מדויק?');
     }

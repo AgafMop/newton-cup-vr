@@ -27,7 +27,9 @@ $('restart').addEventListener('click', () => { if (confirm('להתחיל את ה
 
 function commonStage() {
   const count = {};
-  for (const l of lanes) count[l.stage] = (count[l.stage] || 0) + 1;
+  for (const l of lanes) {
+    if (l.players.some(p => !p.bot && p.connected)) count[l.stage] = (count[l.stage] || 0) + 1;
+  }
   return Object.entries(count).sort((a, b) => b[1] - a[1])[0]?.[0] || 'lobby';
 }
 

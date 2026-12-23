@@ -18,7 +18,7 @@ export function createExitLab(ctx, { note = '' } = {}) {
   const css = document.createElement('style');
   css.textContent = `
     #exitLab { position:fixed; right:14px; bottom:14px; z-index:9; font:700 15px Heebo,"Segoe UI",sans-serif; color:#fff; background:rgba(8,12,20,.86); border:1px solid #8096ac; border-radius:10px; padding:9px 16px; cursor:pointer; }
-    .row:has(#enterVR[hidden]) + #exitWhere { display:none; } #boot #exitWhere { font-size:15px; margin:10px 0 0; }
+    #boot:has(#enterVR[hidden]) #exitWhere { display:none; } #boot #exitWhere { margin:8px 0 0; }
     #exitLab:hover { background:#24384e; }
     #exitAsk { border:1px solid #8096ac; border-radius:16px; background:#0d1626; color:#eef2f8; font:500 17px/1.5 Heebo,"Segoe UI",sans-serif; padding:26px 30px; max-width:min(420px,86vw); text-align:center; }
     #exitAsk::backdrop { background:rgba(4,8,16,.66); }
@@ -35,8 +35,8 @@ export function createExitLab(ctx, { note = '' } = {}) {
   dlg.querySelector('p').textContent = note;
   document.body.append(btn, dlg);
   // on the start screen, under the buttons, once there is a headset
-  const where = Object.assign(document.createElement('p'), { id: 'exitWhere', className: 'fine', textContent: 'במשקפיים, כפתור היציאה נמצא על יד שמאל: מכוונים אליו ביד ימין ולוחצים על ההדק.' });
-  document.querySelector('#boot .row')?.after(where);
+  const where = Object.assign(document.createElement('p'), { id: 'exitWhere', className: 'fine', textContent: 'ליציאה, הצביעו על התג ביד שמאל וצבטו או לחצו על ההדק.' });
+  document.getElementById('handTip')?.after(where);
   btn.onclick = () => { document.exitPointerLock?.(); dlg.showModal(); };
   dlg.querySelector('.stay').onclick = () => dlg.close();
   dlg.querySelector('.go').onclick = leave;
@@ -91,11 +91,16 @@ export function createExitLab(ctx, { note = '' } = {}) {
     const xr = engine.isXR();
     btn.hidden = xr || !ctx.started;
     if (!xr) { tag.mesh.visible = false; if (box.visible) ask(false); return; }
-    const on = input.pointers.filter(p => p.source);
+    const on = input.pointers.filter(p => p.source && (!p.source.hand || p.hand.mesh.visible));
     const left = on.find(p => p.handedness === 'left');
     tag.mesh.visible = on.length > 0 && !box.visible;
     if (left && on.length > 1) {                  // on the wrist, just behind the watch and in its plane: from no angle does it cover it
-      if (tag.mesh.parent !== left.grip) { left.grip.add(tag.mesh); tag.mesh.position.set(0, 0.0104, 0.1336); tag.mesh.rotation.set(-Math.PI / 2.4, 0, 0); }
+      const wrist = left.source.hand ? left.hand.wrist : left.grip;
+      if (tag.mesh.parent !== wrist) {
+        wrist.add(tag.mesh);
+        tag.mesh.position.set(0, 0.025, left.source.hand ? 0.06 : 0.1336);
+        tag.mesh.rotation.set(-Math.PI / 2.4, 0, 0);
+      }
       return;
     }
     if (tag.mesh.parent !== engine.scene) { engine.scene.add(tag.mesh); forward(); }

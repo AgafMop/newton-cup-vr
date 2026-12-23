@@ -47,6 +47,7 @@ function addHands() {
     let glove = null;
     p.ctrl.addEventListener('connected', e => {
       glove?.removeFromParent();
+      if (e.data.hand) return;
       glove = createGlove(e.data.handedness === 'left' ? -1 : 1, ctx.player?.color);
       p.grip.add(glove);
     });
@@ -117,7 +118,7 @@ async function boot() {
   if (!TEST && params.get('quality') !== 'quest') ctx.pc = enablePcQuality(engine, null, { hold: params.has('pcstay'), showFps: params.has('fps') });
 
   await ui.fontsReady;
-  $('enter').disabled = false; $('enter').textContent = 'כניסה במחשב';
+  $('enter').disabled = false; $('enter').querySelector('span').textContent = 'כניסה במחשב';
   if (navigator.xr && await navigator.xr.isSessionSupported('immersive-vr').catch(() => false)) $('enterVR').hidden = false;
 }
 
@@ -128,10 +129,16 @@ async function start(vr) {
   sound.unlock();                 // inside the click: browsers only allow sound after a gesture
   if (vr) {
     try {
-      const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
+      const session = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking'] });
       await engine.renderer.xr.setSession(session);
       session.addEventListener('end', () => { $('boot').hidden = false; });
-    } catch (e) { console.warn('VR session refused', e); $('boot').hidden = false; return; }
+    } catch (e) {
+      console.warn('VR session refused', e);
+      $('vrError').textContent = 'הכניסה למשקפיים לא הצליחה. בדקו את הרשאות ה־VR ונסו שוב.';
+      $('vrError').hidden = false;
+      $('boot').hidden = false;
+      return;
+    }
   } else if (!ctx.started) {
     $('hint').hidden = false;
     $('hint').textContent = 'לחיצה על כדור · רווח: להחזיק ולשחרר · חצים: כיוון · גרירה: להסתכל';
@@ -139,7 +146,7 @@ async function start(vr) {
   }
   if (ctx.started) return;        // re-entering VR after the headset slept: never start twice
   ctx.started = true;
-  ui.subtitles.show('pinbot', LINES.welcome.text, 4500);
+  if (params.has('free')) ui.subtitles.show('pinbot', LINES.welcome.text, 4500);
   // the game: online (the server's lane game) or solo (the same game here, with two bots)
   if (!params.has('free')) {
     ctx.session = createSession(ctx, { net: ctx.net || null, name: ctx.player.name, color: ctx.player.color, seed: Number(params.get('seed')) || (Date.now() % 100000) });

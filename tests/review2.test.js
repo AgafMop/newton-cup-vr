@@ -46,6 +46,16 @@ for (const stage of ['lab1', 'lab2', 'lab3']) {
   });
 }
 
+test('teacher Next follows the class even if an earlier lane is now empty', () => {
+  const G = games();
+  G.join(1, { id: 'a', name: 'a', color: '#ffffff' });
+  G.internal(1, { type: 'goto', stage: 'lab1' });
+  G.leave(1, 'a');
+  G.join(2, { id: 'b', name: 'b', color: '#ffffff' });
+  G.teacher('next');
+  assert.equal(G.lane(2).game.state.stage, 'warmup');
+});
+
 test('C4: teacher restart terminates and keeps the humans', () => {
   const G = games();
   G.join(1, { id: 'a', name: 'a', color: '#ffffff' }); G.join(2, { id: 'b', name: 'b', color: '#ffffff' });

@@ -2,6 +2,28 @@
 // capped force pulls it along, so a heavy ball lags behind (Newton 2, felt in the hand).
 import { handRelease } from './model.js';
 
+// A short, seated push controls the existing power meter. Measure wrist travel, not
+// fingertip movement as the pinch opens. A stationary release or a pull back cancels.
+export function createHandPush() {
+  const samples = [];
+  let originX;
+  return (time, wrist) => {
+    originX ??= wrist.x;
+    samples.push({ time, z: wrist.z });
+    while (samples.length > 1 && time - samples[0].time > 240) samples.shift();
+    let start = samples[0], closest = start.z;
+    for (const sample of samples) {
+      if (sample.z >= start.z) start = sample;
+      closest = Math.min(closest, sample.z);
+    }
+    const distance = start.z - wrist.z, elapsed = time - start.time;
+    const speed = distance / Math.max(0.08, elapsed / 1000);
+    const forward = distance >= 0.07 && elapsed >= 40 && wrist.z - closest < 0.025;
+    const x = Math.max(-0.4, Math.min(0.4, 0.06 + wrist.x - originX));
+    return { x, power: forward ? Math.min(1, speed / 1.6) : null };
+  };
+}
+
 export const HOLD = { k: 1200, c: 90, fMax: 260 };   // N/m, N·s/m, N — tuned in the headset later
 const SUB = 1 / 240;                                  // integration substep (s)
 

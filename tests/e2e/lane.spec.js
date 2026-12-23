@@ -150,8 +150,15 @@ test('full game: solo self-play from the lobby to the summary', async ({ page })
 
 test('teacher: the teacher screen moves a lane to the next stage and shows "eyes on me" in the headset', async ({ browser }) => {
   test.setTimeout(300_000);
-  const q = laneQ();
-  const S = await player(browser, `${q}&name=תלמידה`);
+  // Use a dedicated lane and no autoplay: otherwise the student presses Ready
+  // while the teacher page loads, and Next skips straight past warm-up.
+  const context = await browser.newContext();
+  const S = { context, page: await context.newPage(), errors: [] };
+  S.page.on('pageerror', e => S.errors.push(String(e)));
+  S.page.on('console', m => { if (m.type() === 'error') S.errors.push(m.text()); });
+  await S.page.goto('/?look&quality=quest&server=http://localhost:3998&lane=1&name=תלמידה');
+  await S.page.click('#enter');
+  await S.page.waitForFunction(() => window.__ctx.ready && window.__ctx.netMode === 'online');
   await S.page.waitForFunction(() => window.__ctx.gameState?.stage === 'lobby');
   const tctx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
   const T = await tctx.newPage();

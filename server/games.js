@@ -67,7 +67,7 @@ export function createGames({ onChange = () => {}, delays, autoStage = () => tru
       // "next" is absolute: every lane goes to the stage after the one most lanes are in (skipped work is filled)
       let target = null;
       if (cmd === 'next') {
-        const live = [...lanes.values()].filter(L => L.game.state.players.some(p => !p.bot));
+        const live = [...lanes.values()].filter(L => L.game.state.players.some(p => !p.bot && p.connected));
         const count = {};
         for (const L of live) count[L.game.state.stage] = (count[L.game.state.stage] || 0) + 1;
         const common = Object.entries(count).sort((a, b) => b[1] - a[1])[0]?.[0];

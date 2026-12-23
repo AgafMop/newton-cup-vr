@@ -1,11 +1,12 @@
-// Holding and throwing. Two ways, the student chooses:
+// Holding and throwing. Three ways, the student chooses:
+//   pinch — hand tracking: aim sideways and push forward to set the power of an assisted roll.
 //   swing — grip a rack ball (from a distance too: it flies to the hand), swing, let go. The ball hangs on a capped
 //           spring, so a heavy one lags behind the hand (inertia you can feel).
 //   power — trigger (or click) a ball: it rolls to the line; hold the trigger / Space, release at the right power.
 //           Aim with the stick or the arrow keys. Also the accessibility option.
 import * as THREE from 'three';
 import { BALLS, LANE, handRelease, powerToHandSpeed } from '../game/model.js';
-import { holdStep, createVelocityTracker, classifyRelease, releaseVelocity, spinFromAngular } from '../game/throwMath.js';
+import { holdStep, createVelocityTracker, classifyRelease, releaseVelocity, spinFromAngular, createHandPush } from '../game/throwMath.js';
 import { LINES } from '../game/script.js';
 import { makeTween, ease } from '../core/tween.js';
 
@@ -32,16 +33,18 @@ export function createThrowController(ctx) {
   // ---------------- swing (XR grip) ----------------
   const V = new THREE.Vector3(), Q = new THREE.Quaternion(), Qprev = new THREE.Quaternion(), Qd = new THREE.Quaternion();
   function startSwing(id, holder, pointer) {
-    if (busy() || held) return false;
+    if (busy() || held || lane.balls[id].returning) return false;
     if (!hooks.canThrow(id)) { say('wait'); return false; }
     const b = lane.balls[id];
     held = {
       id, mode: 'swing', holder, pointer,
+      push: pointer?.source?.hand ? createHandPush() : null,
       s: { p: { ...b.mesh.position }, v: { x: 0, y: 0, z: 0 } },
       handTr: createVelocityTracker(80), ballTr: createVelocityTracker(80),
       ang: { x: 0, y: 0, z: 0 }, hasQ: false, buzz: 0,
     };
-    if (SPEC[id].mass >= 7 && !saidHeavy) { saidHeavy = true; say('heavy'); }
+    if (held.push) ui.subtitles.hide();
+    else if (SPEC[id].mass >= 7 && !saidHeavy) { saidHeavy = true; say('heavy'); }
     sound.click();
     return true;
   }
@@ -50,6 +53,11 @@ export function createThrowController(ctx) {
     const h = held, b = lane.balls[h.id], now = performance.now();
     h.holder.getWorldPosition(V);
     const hand = { x: V.x, y: V.y, z: V.z };
+    if (h.push) {
+      hand.y -= SPEC[h.id].radius * 0.65;
+      const shot = h.push(now, h.pointer.hand.wrist.getWorldPosition(V));
+      lane.aim(shot.x, 0, true);
+    }
     h.handTr.push(now, hand);
     h.s = holdStep(h.s, hand, h.handTr.velocity(), SPEC[h.id].mass, dt);
     b.mesh.position.set(h.s.p.x, h.s.p.y, h.s.p.z);
@@ -75,6 +83,16 @@ export function createThrowController(ctx) {
   /** Let go of a swung ball. ballVel/handSpeed can be passed directly (tests). */
   async function releaseSwing({ ballVel, handSpeed } = {}) {
     const h = held; if (!h || h.mode !== 'swing') return null;
+    if (h.push) {
+      const shot = h.push(performance.now(), h.pointer.hand.wrist.getWorldPosition(V));
+      if (shot.power === null || busy() || !hooks.canThrow(h.id)) {
+        cancelHold();
+        ui.subtitles.show('pinbot', 'נסו שוב. דחפו מעט קדימה ושחררו תוך כדי תנועה.', 2600);
+        return;
+      }
+      h.mode = 'power';
+      return throwPowerNow(shot.power, { x: shot.x, deg: 0 });
+    }
     held = null;
     if (busy()) { await lane.returnBall(h.id); return { kind: 'busy', ballId: h.id }; }
     const spec = SPEC[h.id];
@@ -118,15 +136,16 @@ export function createThrowController(ctx) {
   engine.scene.add(meter.mesh);
   let charge = null;   // { t }
 
-  async function selectPower(id, as = undefined) {
-    if (busy() || held) return false;
+  async function selectPower(id, as = undefined, pointer = null) {
+    if (busy() || held || lane.balls[id].returning) return false;
     if (!as && !hooks.canThrow(id)) { say('wait'); return false; }     // a bot's throw (as) is the host's job
-    held = { id, mode: 'power', ready: false, as };
+    const selection = { id, mode: 'power', ready: false, as, pointer };
+    held = selection;
     sound.click();
     const b = lane.balls[id];
     const from = b.mesh.position.clone(), to = new THREE.Vector3(aimState.x, 1.05, 0.1);
-    await tween(450, k => b.mesh.position.lerpVectors(from, to, k), ease.inOut);
-    if (held?.id !== id) return false;
+    await tween(450, k => { if (held === selection) b.mesh.position.lerpVectors(from, to, k); }, ease.inOut);
+    if (held !== selection) return false;
     held.ready = true;
     meter.mesh.position.set(aimState.x - 0.42, 1.28, 0.15); meter.mesh.lookAt(0, 1.4, 1.2);
     meter.redraw(0); meter.mesh.visible = true;
@@ -140,17 +159,17 @@ export function createThrowController(ctx) {
     const p = powerAt(charge.t); charge = null;
     return throwPowerNow(p);
   }
-  async function throwPowerNow(power) {
+  async function throwPowerNow(power, aim = aimState) {
     const h = held; if (!h || h.mode !== 'power') return null;
     held = null; meter.mesh.visible = false; lane.aim(0, 0, false);
     if (busy()) { await lane.returnBall(h.id); return { kind: 'busy', ballId: h.id }; }
     launching = true;
     const spec = SPEC[h.id], b = lane.balls[h.id];
-    const pos = new THREE.Vector3(aimState.x, spec.radius + 0.002, 0.2);
+    const pos = new THREE.Vector3(aim.x, spec.radius + 0.002, 0.2);
     const from = b.mesh.position.clone();
     await tween(220, k => b.mesh.position.lerpVectors(from, pos, k), ease.inOut);
     const speed = handRelease(powerToHandSpeed(power), spec.mass);
-    const a = THREE.MathUtils.degToRad(aimState.deg);
+    const a = THREE.MathUtils.degToRad(aim.deg);
     return launch(h.id, { x: pos.x, y: pos.y, z: pos.z }, { x: Math.sin(a) * speed, y: 0, z: -Math.cos(a) * speed }, 0, 'throw', h.as);
   }
   function nudge(dx, ddeg) {
@@ -175,8 +194,8 @@ export function createThrowController(ctx) {
   addEventListener('keyup', e => { if (e.code === 'Space' && !engine.isXR()) releaseCharge(); });
   // XR trigger while a power ball is ready: hold to charge, release to throw; the right stick aims
   for (const p of input.pointers) {
-    p.ctrl.addEventListener('selectstart', () => startCharge(p));
-    p.ctrl.addEventListener('selectend', () => releaseCharge(p));
+    p.ctrl.addEventListener('selectstart', () => { if (!p.source?.hand && !input.modal) startCharge(p); });
+    p.ctrl.addEventListener('selectend', () => { if (!p.source?.hand) releaseCharge(p); });
     p.ctrl.addEventListener('disconnected', () => { if (held?.pointer === p || charge?.src === p) cancelHold(); });
   }
   let stickLatch = 0;
@@ -193,10 +212,11 @@ export function createThrowController(ctx) {
   // register the rack balls: grip = swing, trigger/click = power
   for (const [id, b] of Object.entries(lane.balls)) {
     input.register(b.mesh, {
-      grabbable: true,
-      onGrab: (_obj, holder) => startSwing(id, holder, input.pointers.find(p => p.ctrl === holder || p.grip === holder)),
+      grabbable: true, touchRadius: b.spec.radius,
+      onGrab: (_obj, holder) => startSwing(id, holder, input.pointers.find(p => p.hand.anchor === holder || p.grip === holder)),
       onRelease: () => releaseSwing(),
-      onSelect: () => { if (!engine.isXR() || !held) selectPower(id); },
+      onCancel: () => cancelHold(),
+      onSelect: (_obj, pointer) => selectPower(id, undefined, pointer),
     });
   }
 
@@ -228,6 +248,7 @@ export function createThrowController(ctx) {
     const f = flight;
     const k = (ctx.timeScale ?? 1) * (ctx.auto ? 8 : 1);      // slow motion (duel collision) / fast-forward in tests
     sim.step(dt * k); f.t += dt * k;
+    radar.measure(sim.gates());
     const s = sim.state();
     lane.applyState(s, f.id);
     hooks.onFrame(s, f.t);
@@ -275,6 +296,7 @@ export function createThrowController(ctx) {
 
   function cancelHold() {
     const h = held; held = null; charge = null;
+    input.clearGrab(h?.pointer);
     meter.mesh.visible = false; lane.aim(0, 0, false);
     if (h) lane.returnBall(h.id);
   }
@@ -312,6 +334,7 @@ export function createThrowController(ctx) {
   }
 
   engine.onFrame(dt => {
+    if (held && !held.as && (input.modal || ctx.gameState?.eyes || !hooks.canThrow(held.id))) cancelHold();
     if (remote && performance.now() - remote.last > 3000) remoteCancel();     // the stream died: don't stay frozen
     if (held?.mode === 'swing') updateSwing(dt);
     if (charge) { charge.t += dt; meter.redraw(powerAt(charge.t)); }

@@ -1,6 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HOLD, holdStep, createVelocityTracker, classifyRelease, releaseVelocity, spinFromAngular } from '../src/game/throwMath.js';
+import { HOLD, holdStep, createVelocityTracker, classifyRelease, releaseVelocity, spinFromAngular, createHandPush } from '../src/game/throwMath.js';
+
+test('a pinch needs a recent forward push, not a tap, jitter, pullback or a stale pose', () => {
+  const push = createHandPush();
+  assert.equal(push(0, { x: -0.2, z: 0 }).power, null);
+  assert.equal(push(30, { x: -0.2, z: -0.01 }).power, null);
+  assert.equal(push(130, { x: -0.2, z: 0.1 }).power, null);
+  assert.equal(push(160, { x: -0.2, z: 0 }).power, null);
+  const shot = push(260, { x: -0.1, z: -0.09 });
+  assert.ok(shot.power > 0.8 && shot.power <= 1);
+  assert.ok(Math.abs(shot.x - 0.16) < 1e-6);
+  assert.equal(push(285, { x: -0.1, z: -0.04 }).power, null);
+  assert.equal(push(570, { x: -0.1, z: -0.4 }).power, null);
+});
 
 const hold = (p = { x: 0, y: 1, z: 0 }) => ({ p: { ...p }, v: { x: 0, y: 0, z: 0 } });
 

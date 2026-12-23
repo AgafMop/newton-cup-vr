@@ -80,6 +80,7 @@ export function createUI(engine, input, { audit = false } = {}) {
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest, toneMapped: false }));
+    mesh.name = name;
     const p = {
       mesh, canvas: c, g, W: c.width, H: c.height,
       redraw(...args) { g.clearRect(0, 0, c.width, c.height); g.direction = 'rtl'; draw?.(g, c.width, c.height, ...args); tex.needsUpdate = true; },
@@ -126,9 +127,9 @@ export function createUI(engine, input, { audit = false } = {}) {
       w, h, ppm, viewDist, name: `button:${label}`, draw(g, W, H) {
         // disabled: a solid grey button (never see-through)
         rr(g, 4, 4, W - 8, H - 8, H / 3);
-        g.fillStyle = !enabled ? '#252F43' : style === 'primary' ? C.mars : C.bg2; g.fill();
-        g.lineWidth = hover && enabled ? 8 : 4; g.strokeStyle = !enabled ? '#36425B' : hover ? C.ink : (style === 'primary' ? C.mars : C.line); g.stroke();
-        g.fillStyle = enabled ? '#fff' : '#7F8BA3';
+        g.fillStyle = !enabled ? '#252F43' : style === 'primary' ? hover ? '#72fbe7' : '#ffbe58' : C.bg2; g.fill();
+        g.lineWidth = hover && enabled ? 8 : 4; g.strokeStyle = !enabled ? '#36425B' : hover ? C.ink : g.fillStyle; g.stroke();
+        g.fillStyle = enabled ? style === 'primary' ? '#190f32' : '#fff' : '#a4aec4';
         fitText(g, label, { x: H * 0.3, y: H * 0.1, w: W - H * 0.6, h: H * 0.8, maxPx: Math.round(H * 0.42), minPx: minPx(ppm, viewDist), font: FONT });
       },
     });

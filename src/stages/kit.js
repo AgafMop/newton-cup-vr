@@ -26,7 +26,7 @@ export function choiceBoard(ctx, { title, rows = [], submit = 'אישור', onSu
     if (!ready()) return;
     ctx.sound?.click?.();
     onSubmit?.(rows.map((r, i) => (r.multi ? [...values[i]] : values[i])));
-  }, { w: 0.34, h: 0.085, viewDist: VIEW });
+  }, { w: 0.38, h: 0.097, viewDist: VIEW });
 
   const ready = () => rows.every((r, i) => (r.multi ? values[i].size >= (r.min ?? 1) : values[i] !== null));
   const refreshBtn = () => btn.setEnabled(ready());
@@ -69,13 +69,13 @@ export function choiceBoard(ctx, { title, rows = [], submit = 'אישור', onSu
 
   const h = -y + 0.04;
   const bg = ui.panel({          // the backing slab, made once the height is known (no stretched corners)
-    w: width + 0.06, h, ppm: 300, viewDist: VIEW, name: 'boardBg', realWorld: true,
-    draw(g, W, H) { ui.rr(g, 2, 2, W - 4, H - 4, 18); g.fillStyle = '#100b26'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#2ff3e0'; g.stroke(); },
+    w: width + 0.06, h, ppm: 720, viewDist: VIEW, name: 'boardBg', realWorld: true,
+    draw(g, W, H) { ui.rr(g, 4, 4, W - 8, H - 8, 25); g.fillStyle = '#19112d'; g.fill(); g.lineWidth = 5; g.strokeStyle = '#837093'; g.stroke(); },
   });
   bg.mesh.material.transparent = false;
   bg.mesh.position.set(0, -h / 2 + 0.02, 0);
   group.add(bg.mesh);
-  group.position.copy(BOARD_POS); group.position.y += h / 2 - 0.25;
+  group.position.copy(BOARD_POS); group.position.y += h / 2 - (rows.length ? 0.25 : 0.06);
   group.lookAt(LOOK_AT.x, group.position.y, LOOK_AT.z);
   engine.scene.add(group);
   ctx.tourPending = (ctx.tourPending || 0) + 1;

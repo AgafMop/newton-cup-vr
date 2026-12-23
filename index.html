@@ -23,20 +23,53 @@
   :root { --bg:#0b0718; --ink:#f3eeff; --muted:#b9b0d8; --accent:#ffb765; --oxy:#2ff3e0; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--ink); font:16px/1.5 Heebo, "Segoe UI", sans-serif; overflow:hidden; }
   canvas { display:block; }
-  #boot { position:fixed; inset:0; z-index:10; overflow:auto; box-sizing:border-box; display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:18px; padding:5vh 6vw;
-    background:linear-gradient(90deg,transparent 24%,rgba(24,10,32,.78) 58%,rgba(20,8,28,.95) 84%), url("assets/cover.jpg") 30% center/cover no-repeat #180a20; }
-  #boot h1 { margin:0; font-size:clamp(52px,7.4vw,124px); font-weight:800; line-height:1; letter-spacing:-.04em; color:#fff4dc; }
-  #boot h1 span { color:#ffb765; }
-  #boot p { margin:0; max-width:460px; color:#f0dfe0; font-size:clamp(17px,1.5vw,24px); }
-  #boot p.fine { font-size:15px; color:#d9c3cf; }
-  @media (max-aspect-ratio:1/1) { #boot { justify-content:flex-end; background:linear-gradient(transparent 22%,#180a20 62%), url("assets/cover.jpg") 40% top/auto 62% no-repeat #180a20; } }
-  .row { display:flex; gap:12px; flex-wrap:wrap; margin-top:12px; }
-  .btn { font:700 18px Heebo, sans-serif; border:0; border-radius:12px; padding:14px 28px; cursor:pointer; background:var(--accent); color:#2a1026; }
-  .btn.alt { background:rgba(42,18,56,.85); border:1px solid #a98bb0; color:#fff; }
-  .btn:hover:enabled { background:#ffd09a; } .btn.alt:hover { background:#54306a; }
-  a.btn { text-decoration:none; }
-  .btn:disabled { opacity:.5; cursor:wait; }
-  .btn:focus-visible { outline:3px solid var(--oxy); outline-offset:3px; }
+  #boot { position:fixed; inset:0; z-index:10; overflow:auto; box-sizing:border-box; display:flex; flex-direction:column;
+    --cream:#fff4df; --gold:#ffbe58; padding:clamp(18px,4vh,52px) 5.8vw; color:var(--cream);
+    background:linear-gradient(0deg,#10081fec,transparent 19%,transparent 78%,#10081fa6),
+      linear-gradient(90deg,transparent 27%,#180d2930 39%,#160c28ed 65%,#120921 96%),
+      url("assets/strike.jpg") 24% center/cover no-repeat #120921; }
+  #boot header, .brand, #toSite, .row, .btn, .tip { display:flex; align-items:center; gap:12px; }
+  #boot header { justify-content:space-between; }
+  .brand { font-size:19px; font-weight:800; }
+  #toSite { color:var(--cream); font-weight:600; text-decoration:none; gap:8px; }
+  #toSite:hover { text-decoration:underline; }
+  #boot main { margin-block:auto; padding:32px 0; width:min(45vw,730px); }
+  #boot h1 { margin:0 0 0.16em; font-size:clamp(64px,8.4vw,144px); font-weight:800; line-height:1.04; letter-spacing:-.055em; text-shadow:0 5px 0 #69294a; }
+  #boot p { margin:0; text-wrap:pretty; }
+  #boot .intro { color:#f5e8f5; font-size:clamp(19px,1.67vw,29px); }
+  .row { gap:16px; flex-wrap:wrap; margin-top:clamp(26px,4.8vh,58px); }
+  .btn { font:800 clamp(18px,1.4vw,24px) Heebo,sans-serif; border:2px solid transparent; border-radius:16px; padding:15px 25px; cursor:pointer; background:var(--gold); color:#230f2e; box-shadow:0 4px #bb622a; justify-content:center; }
+  .btn svg { flex:none; }
+  #enterVR:not([hidden]) + .btn { background:#30203f; border-color:#8e739e; color:#fff; box-shadow:none; }
+  .btn:hover:enabled { filter:brightness(1.13); }
+  .btn:active:enabled { transform:translateY(2px); }
+  .btn:disabled { cursor:wait; }
+  .btn:disabled svg { display:none; }
+  #boot :focus-visible { outline:3px solid var(--oxy); outline-offset:6px; }
+  #boot .fine { font-size:16px; color:#d3c8df; margin-top:23px; }
+  .tip { color:#ddcfe9; font-size:clamp(15px,1.1vw,20px); gap:10px; flex-wrap:wrap; }
+  .tip b { color:var(--cream); }
+  .tip span + span:before { content:""; display:inline-block; width:4px; height:4px; background:var(--gold); border-radius:50%; margin:0 0 4px 10px; }
+  #boot:has(#enterVR:not([hidden])) .tip, #boot:has(#enterVR[hidden]) #handTip { display:none; }
+  #boot #handTip { margin-top:20px; font-size:18px; }
+  #vrError { color:#ffcb9e; }
+  @media (max-aspect-ratio: 11/10) {
+    #boot { background:linear-gradient(#10081fa6,transparent 14%,transparent 33%,#120921 57%),url("assets/strike.jpg") 6% 0/auto 55% no-repeat #120921; padding-inline:6vw; }
+    #boot main { width:100%; margin:0; padding:clamp(190px,43svh,900px) 0 28px; }
+    #boot h1 { font-size:clamp(50px,15vw,108px); }
+    .brand,#toSite { font-size:14px; gap:6px; }
+    .brand svg { width:32px; }
+    .row { gap:12px; }
+    .btn { padding:12px 18px; }
+    .tip { gap:5px 10px; }
+  }
+  @media (max-height:520px) and (orientation:landscape) {
+    #boot main { width:50vw; padding:16px 0; }
+    #boot h1 { font-size:9vw; }
+    .row { margin-top:18px; gap:10px; }
+    .btn { padding:9px 14px; font-size:16px; }
+    .tip { font-size:14px; }
+  }
   #hint { position:fixed; bottom:14px; left:50%; transform:translateX(-50%); z-index:5; background:rgba(11,15,24,.75); color:var(--muted); font-size:13px; padding:6px 14px; border-radius:999px; white-space:nowrap; pointer-events:none; }
   #cross { position:fixed; left:50%; top:50%; width:6px; height:6px; margin:-3px 0 0 -3px; border-radius:50%; background:#fff; box-shadow:0 0 0 2px rgba(0,0,0,.4); z-index:5; display:none; }
   body.locked #cross { display:block; }
@@ -55,14 +88,36 @@
 </head>
 <body>
 <div id="boot">
-  <h1>גביע <span>ניוטון</span></h1>
-  <p>באולינג־מעבדה בחוקי ניוטון: זורקים, מודדים, ומתחרים.</p>
-  <div class="row">
-    <button class="btn" id="enterVR" type="button" hidden>כניסה במשקפי VR</button>
-    <button class="btn alt" id="enter" type="button" disabled>טוען…</button>
-  </div>
-  <a id="toSite" class="btn alt" href="https://stemvrlabs.vercel.app/">חזרה לאתר הניסויים</a>
-  <p class="fine">במחשב: גוררים כדי להסתכל, לוחצים על כדור, מחזיקים רווח ומשחררים כדי לזרוק. החצים מכוונים.</p>
+  <header>
+    <div class="brand">
+      <svg width="47" height="42" viewBox="0 0 52 46" aria-hidden="true">
+        <circle cx="26" cy="23" r="17" fill="#ffbe58"/>
+        <g fill="#231132"><circle cx="18" cy="17" r="2.2"/><circle cx="25" cy="14" r="2.2"/><circle cx="24" cy="21" r="2.7"/></g>
+        <path d="M9 24C-19 55 77 6 43 17" fill="none" stroke="#2ff3e0" stroke-width="3" stroke-linecap="round"/>
+      </svg>
+      מעבדת הפיזיקה
+    </div>
+    <a id="toSite" href="https://stemvrlabs.vercel.app/">חזרה לאתר הניסויים
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12H3m7-7-7 7 7 7"/></svg>
+    </a>
+  </header>
+  <main>
+    <h1>גביע ניוטון</h1>
+    <p class="intro">מה קורה כשזורקים כדור כבד יותר?<br>בואו לבחון את חוקי ניוטון במסלול הבאולינג.</p>
+    <div class="row">
+      <button class="btn" id="enterVR" type="button" hidden>
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 6h16c3 0 4 2 4 5v7q0 4-4 4h-3c-3 0-2-4-5-4s-2 4-5 4H6q-4 0-4-4v-7q0-5 4-5Z"/><path d="M7 11h14"/></svg>
+        כניסה במשקפי VR
+      </button>
+      <button class="btn" id="enter" type="button" disabled>
+        <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 18v3m-5 0h10"/></svg>
+        <span>טוענים את האולם…</span>
+      </button>
+    </div>
+    <p id="handTip">הצביעו על כדור וצבטו באגודל ובאצבע.<br>דחפו קדימה ושחררו תוך כדי תנועה.</p>
+    <p id="vrError" role="alert" hidden></p>
+  </main>
+  <div class="tip"><b>במחשב</b><span>גררו כדי להסתכל</span><span>לחצו על כדור</span><span>כוונו בחצים</span><span>החזיקו רווח ושחררו</span></div>
 </div>
 <div id="hint" hidden></div>
 <div id="cross"></div>

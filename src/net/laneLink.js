@@ -86,7 +86,10 @@ export function createLaneLink(ctx, net, avatars) {
     const xr = engine.isXR();
     input.pointers.forEach((p, n) => {
       const hand = p.handedness === 'left' ? 1 : p.handedness === 'right' ? 2 : n + 1;
-      if (xr && p.source) { p.grip.getWorldPosition(P); p.grip.getWorldQuaternion(Q); }
+      if (xr && p.source && (!p.source.hand || p.hand.mesh.visible)) {
+        const pose = p.source.hand ? p.hand.wrist : p.grip;
+        pose.getWorldPosition(P); pose.getWorldQuaternion(Q);
+      }
       else {   // desktop: gloves resting in front of the body
         engine.headPosition(P); engine.headQuaternion(Q);
         off.set(hand === 1 ? -0.22 : 0.22, -0.55, -0.25).applyQuaternion(Q); off.y = -0.55; P.add(off);

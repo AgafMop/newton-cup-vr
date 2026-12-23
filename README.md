@@ -1,6 +1,6 @@
 # גביע ניוטון (Newton Cup) — multiplayer VR bowling lab
 
-A 9th-grade lab on Newton's laws as a bowling game for Meta Quest 3 (WebXR, standing, up to 5 players per lane,
+A 9th-grade lab on Newton's laws as a bowling game for Meta Quest 3 (WebXR, seated or standing, up to 5 players per lane,
 the whole class in one hall) and desktop browsers. Spec: `docs/specs/2026-12-02-newton-cup-design.md`.
 Plans: `docs/superpowers/plans/`.
 
@@ -20,6 +20,7 @@ npm run serve                                    # the game on http://localhost:
 npm test                                   # science model, throw math, Rapier lane physics, game reducers, server
 npx playwright test -g "boots"             # browser tests: run in small groups
 npx playwright test -g "solo throw|drop"
+npx playwright test -g "hands:|exit:"       # IWER Quest 3 hands and controllers
 npx playwright test -g "sync:|avatar:|offline:"   # two players on one lane (starts a test server on :3998)
 npx playwright test -g "look:"             # art screenshots → test-results/shots
 npx playwright test -g "full game"         # the whole game playing itself, solo with bots (~10–20 min)
@@ -46,6 +47,16 @@ equal arrows) → tournament (challenge cards: ice, dry wood, moon, heavy pins) 
 pins) → summary (the sentence, saw vs inferred, your numbers).
 
 ## Controls
+On Quest, open the HTTPS game in the headset browser and enter VR with hand tracking active.
+Face the pins while the view centers. Either hand can point and pinch (thumb to index finger)
+to choose an answer or pick up a ball. A nearby ball can also be pinched directly.
+Keep the pinch closed and move sideways to shift the dotted line. Push forward a short distance
+and open the pinch during the push. Opening at rest returns the ball. Losing tracking cancels the grab.
+Point at the left wrist tag with the right hand and pinch to open the exit prompt.
+
+The assisted throw maps forward wrist motion to the power meter. Its displayed speeds are simulated
+ball speeds at the gates, not measured hand speeds. The controller swing retains the unassisted model.
+
 | | Headset | Desktop |
 |---|---|---|
 | swing throw | grip a ball (from a distance too), swing, let go | — |

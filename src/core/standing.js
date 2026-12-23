@@ -1,4 +1,4 @@
-// Standing in place at the approach. No walking: the rig stays put; XR uses the real floor height (local-floor).
+// Seated or standing at the approach. Calibrate the rig once against local-floor.
 // Desktop: eye height 1.6 m, drag (or pointer lock after a double click) to look around.
 // XR: pressing the right thumbstick recenters the player on the spot, facing the pins.
 import * as THREE from 'three';
@@ -6,7 +6,7 @@ import * as THREE from 'three';
 export function placeStanding(engine, { x = 0, z = 1.0, yaw = 0 } = {}) {
   const { rig, camera, renderer } = engine;
   rig.position.set(x, 0, z); rig.rotation.set(0, yaw, 0);
-  const desk = { yaw: 0, pitch: -0.2 };
+  const desk = { yaw: 0, pitch: -0.115 };
   // desktop: the eye a little back (z + 0.4) so the rack is in view
   const apply = () => { if (!engine.isXR()) { camera.position.set(0, 1.6, 0.4); camera.rotation.set(desk.pitch, desk.yaw, 0, 'YXZ'); } };
   apply();
@@ -38,6 +38,9 @@ export function placeStanding(engine, { x = 0, z = 1.0, yaw = 0 } = {}) {
     rig.updateMatrixWorld(true);
     camera.getWorldPosition(head);
     rig.position.x += x - head.x; rig.position.z += z - head.z;
+    // Calibrate once, keeping relative head motion 1:1. The same boards stay
+    // within view whether the player starts seated or standing.
+    rig.position.y += THREE.MathUtils.clamp(head.y, 1.46, 1.68) - head.y;
   }
   let latch = false;
   engine.onFrame(() => {
@@ -46,7 +49,12 @@ export function placeStanding(engine, { x = 0, z = 1.0, yaw = 0 } = {}) {
     if (down && !latch) recenter();
     latch = down;
   });
-  renderer.xr.addEventListener('sessionstart', () => setTimeout(recenter, 400));
+  renderer.xr.addEventListener('sessionstart', async () => {
+    const session = renderer.xr.getSession();
+    await engine.nextFrame();
+    await engine.nextFrame();
+    if (session === renderer.xr.getSession()) recenter();
+  });
   renderer.xr.addEventListener('sessionend', () => { rig.position.set(x, 0, z); rig.rotation.set(0, yaw, 0); apply(); });
   return { recenter, desk };
 }

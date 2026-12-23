@@ -9,7 +9,7 @@ import { BALLS } from '../game/model.js';
 import { createChannels } from '../world/channels.js';
 import { labShot } from '../play/labShot.js';
 
-const TABLE_POS = new THREE.Vector3(1.0, 1.42, 0.05);
+const TABLE_POS = new THREE.Vector3(0.74, 1.33, 0);
 const SURF_NAME = { ice: 'קרח', oil: 'שמן', dry: 'עץ יבש', carpet: 'שטיח' };
 const BALL_NAME = Object.fromEntries(BALLS.map(b => [b.id, `${b.label} · ${b.mass} ק״ג`]));
 const CONF = { id: 'conf', label: 'כמה אתם בטוחים?', options: [{ id: 'sure', label: 'בטוח/ה' }, { id: 'think', label: 'חושב/ת' }, { id: 'guess', label: 'מנחש/ת' }] };
@@ -73,7 +73,7 @@ function turnView(stage) {
           const card = CARDS[t.cards[t.round]];
           ctx.setLaneConfig?.(card ? { surface: card.surface || 'oil', g: card.g || 9.8, pinMass: card.pinMass || 1.53 } : {});
           banner.set(`card:${t.round}`, () => card && infoBoard(ctx, {
-            name: 'cardBanner', w: 1.3, h: 0.42, pos: new THREE.Vector3(0, 2.75, -2.2), ppm: 600,
+            name: 'cardBanner', w: 1.3, h: 0.42, pos: new THREE.Vector3(0, 2.98, -2.2), ppm: 600,
             draw(g, W, H) {
               g.fillStyle = '#ffb43a'; ctx.ui.fitText(g, `קלף אתגר: ${card.title}`, { x: 30, y: 16, w: W - 60, h: H * 0.42, maxPx: 80, minPx: 30, font: ctx.ui.FONT, weight: 800 });
               g.fillStyle = '#ffffff'; ctx.ui.fitText(g, card.line, { x: 30, y: H * 0.52, w: W - 60, h: H * 0.38, maxPx: 52, minPx: 30, font: ctx.ui.FONT, weight: 600 });
@@ -99,7 +99,7 @@ function turnView(stage) {
         }
         if (t.phase === 'bet' || t.phase === 'rolling') {
           if (t.turn === me) {
-            s.set('myturn', () => note(ctx, 'myTurn', ['תורך!', stage === 'tournament' ? 'בחרו כדור שמתאים לקלף וזרקו' : 'קחו כדור מהמדף וזרקו']));
+            s.set('myturn'); // the task screen already explains the throw, keep the lane clear
             const key = `${stage}:${st.version}`;
             if (ctx.auto && t.phase === 'bet' && myTurnKey !== `${stage}:${t.turn}:${Object.keys(t.thrown || t.done || {}).length}`) {
               myTurnKey = `${stage}:${t.turn}:${Object.keys(t.thrown || t.done || {}).length}`;
@@ -178,7 +178,7 @@ function lab1(ctx, session) {
       // new runs roll down their channels
       for (const r of L.runs.slice(seen)) {
         if (r.owner === me) ch.setBar(r.bar);
-        ch.roll(slotOf(r.owner), { v0: r.v, mass: r.mass, g1: r.v });
+        ch.roll(slotOf(r.owner), { v0: r.v, mass: r.mass, g1: r.v, bar: r.bar, mine: r.owner === me });
       }
       seen = L.runs.length;
       table.set(`t:${L.runs.length}:${L.runs.filter(r => r.struck).length}`, () => (L.phase === 'hypothesis' ? null : lab1Table(ctx, st)));
@@ -247,7 +247,10 @@ function lab2(ctx, session) {
     update(st) {
       const L = st.lab2; if (!L) return;
       const me = session.me;
-      for (const r of L.runs.slice(seen)) ch.roll(chOf(r.surface), { v0: r.v0, surface: r.surface, mass: 4, g1: r.g1, g2: r.g2 || null });
+      for (const r of L.runs.slice(seen)) ch.roll(chOf(r.surface), {
+        v0: r.v0, surface: r.surface, mass: 4, g1: r.g1, g2: r.g2 || null,
+        surfaceName: SURF_NAME[r.surface], mine: L.assign[me]?.includes(r.surface),
+      });
       seen = L.runs.length;
       table.set(`t:${L.runs.length}`, () => (L.runs.length ? infoBoard(ctx, {
         name: 'lab2Table', pos: TABLE_POS, w: 0.92, h: 0.6,
@@ -437,7 +440,16 @@ export function createStages(ctx, session) {
   let cur = null;
   const update = st => {
     if (!st) return;
-    if (cur?.stage !== st.stage) { cur?.view.dispose(); cur = { stage: st.stage, view: (VIEWS[st.stage] || lobby)(ctx, session) }; }
+    if (cur?.stage !== st.stage) {
+      cur?.view.dispose();
+      ctx.lane.rack.visible = !['lab1', 'lab2', 'lab3'].includes(st.stage);
+      ctx.radar.clear();
+      ctx.radar.mesh.visible = st.stage !== 'summary';
+      if (st.stage === 'lab1') ctx.radar.lab(['הדחיפה במכונה', 'נשנה את המסה', 'ונמדוד מהירות']);
+      if (st.stage === 'lab2') ctx.radar.lab(['שני שערי מדידה', 'אחרי ⁦2⁩ מטרים', 'ואחרי ⁦16⁩ מטרים']);
+      if (st.stage === 'lab3') ctx.radar.lab(['ברגע הפגיעה', 'מי מפעיל', 'כוח גדול יותר?']);
+      cur = { stage: st.stage, view: (VIEWS[st.stage] || lobby)(ctx, session) };
+    }
     try { cur.view.update(st); } catch (e) { console.error(e); }
   };
   session.onChange(update);

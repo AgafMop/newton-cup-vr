@@ -1,5 +1,5 @@
 // "The lane splits": dividers rise out of the lane and make 5 narrow measuring channels (Labs 1 and 2). A lab ball
-// rolls down a channel at the speed the model gives; two gate readouts float above it. Lab 2 paints each channel
+// rolls down a channel at the speed the model gives; the central display shows the readings. Lab 2 paints each channel
 // with its surface (ice, oil, dry wood, carpet).
 import * as THREE from 'three';
 import { laneDecel } from '../game/model.js';
@@ -54,16 +54,10 @@ export function createChannels(ctx) {
   const ballMat = new THREE.MeshPhysicalMaterial({ color: 0x9aa7c7, metalness: 0.85, roughness: 0.18, clearcoat: 1 });
   engine.scene.add(group);
 
-  const labels = [];
-  function readout(text, x, z) {
-    const p = ui.panel({
-      w: 0.36, h: 0.1, ppm: 900, viewDist: Math.max(1.5, -z + 1), name: 'gateReadout', realWorld: true,
-      draw(g, W, H) { ui.rr(g, 2, 2, W - 4, H - 4, 16); g.fillStyle = 'rgba(10,15,36,0.92)'; g.fill(); g.fillStyle = '#2ff3e0'; ui.fitText(g, text, { x: 8, y: 4, w: W - 16, h: H - 8, maxPx: 56, minPx: 18, font: ui.FONT, weight: 800 }); },
-    });
-    p.mesh.position.set(x, 0.32, z); p.mesh.lookAt(0, 1.6, 1.2); p.mesh.material.depthTest = true;
-    group.add(p.mesh); labels.push(p);
-    return p;
-  }
+  // One readable board for the current run. The results table keeps every
+  // channel's data. A teammate's simultaneous shot must not replace my reading.
+  let latest = null;
+  const speed = v => `⁦${v.toFixed(2)}⁩ מ׳/ש׳`;
 
   return {
     group,
@@ -73,14 +67,23 @@ export function createChannels(ctx) {
       await tween(900, k => { dividers.position.y = -0.12 + 0.12 * k; }, ease.out);
     },
     async close() {
+      latest = null;
       await tween(700, k => { dividers.position.y = -0.12 * k; }, ease.inOut);
-      group.visible = false; labels.splice(0).forEach(l => l.dispose());
+      group.visible = false;
       gauge.dispose(); group.removeFromParent();
       group.traverse(o => { if (o.isMesh) o.geometry?.dispose(); });
     },
     setBar(bar) { gauge.redraw(bar); },
     /** Roll a lab ball down channel i: speed v0, on `surface`, mass for its size; gates at 2 m and 16 m. */
-    async roll(i, { v0, surface = 'oil', mass = 4, g1 = null, g2 = null }) {
+    async roll(i, { v0, surface = 'oil', mass = 4, g1 = null, g2 = null, mine, bar, surfaceName }) {
+      const shot = { mine };
+      if (mine || !latest?.mine) latest = shot;
+      const display = second => {
+        if (latest !== shot) return;
+        ctx.radar.lab(surfaceName
+          ? [surfaceName, `⁦2⁩ מ׳ · ${speed(g1)}`, `⁦16⁩ מ׳ · ${second}`]
+          : [`מסה ⁦${mass}⁩ ק״ג`, `לחץ ⁦${bar.toFixed(1)}⁩ בר`, speed(g1)]);
+      };
       const r = 0.06 + mass * 0.006;
       const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), ballMat);
       const x = channelX(i);
@@ -96,14 +99,14 @@ export function createChannels(ctx) {
           const d = v0 * tt - 0.5 * a * tt * tt;
           ball.position.z = 0.05 - Math.min(d, maxD);
           ball.rotation.x -= (dt * (v0 - a * tt)) / r;
-          if (!shown1 && d >= 2 && g1 != null) { shown1 = true; readout(`⁦${g1.toFixed(2)}⁩ מ׳/ש׳`, x, -2); }
-          if (!shown2 && d >= 16 && g2 != null) { shown2 = true; readout(`⁦${g2.toFixed(2)}⁩ מ׳/ש׳`, x, -16); }
+          if (!shown1 && d >= 2 && g1 != null) { shown1 = true; display('—'); }
+          if (!shown2 && d >= 16 && g2 != null) { shown2 = true; display(speed(g2)); }
           if (!done && (d >= maxD || t >= stopT)) { done = true; off(); res(); }
         });
       });
       if (i === 2) tween(300, k => { piston.position.z = 0.02 + 0.08 * k; });
       setTimeout(() => { ball.removeFromParent(); ball.geometry.dispose(); }, ctx.auto ? 300 : 2500);
-      if (g2 == null && shown1) readout('נעצר!', x, ball.position.z);
+      if (surfaceName && g2 == null && shown1) display('לא הגיע');
     },
   };
 }
