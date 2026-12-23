@@ -129,15 +129,16 @@ export async function buildHall(engine) {
   scene.add(group);
 
   /** Render the hall into a cube map: the reflection on the building, and the light on everything that moves. Again
-   *  after every change outside the windows. `hide`: what must not be frozen into the mirror (the TV's picture). */
+   *  after every change outside the windows. Only the building, the lane and the view are
+   *  captured: no fade, hands, boards, avatars or TV picture frozen into the mirror. */
   let env = null, extra = () => [];       // extra(): the glossy materials in use now (a highlight clones them)
-  function bakeReflections(rend, also = extra, hide = []) {
+  function bakeReflections(rend, also = extra) {
     extra = also;
-    const was = hide.map(o => o.visible); hide.forEach(o => { o.visible = false; });
+    const hide = scene.children.filter(o => o.visible && !o.isLight && !['hall', 'lane', 'channels', 'scenery'].includes(o.name)); hide.forEach(o => { o.visible = false; });
     const rt = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType });
     const cam = new THREE.CubeCamera(0.1, 80, rt); cam.position.copy(PROBE);
     scene.add(cam); cam.update(rend, scene); scene.remove(cam);
-    hide.forEach((o, i) => { o.visible = was[i]; });
+    hide.forEach(o => { o.visible = true; });
     const pmrem = new THREE.PMREMGenerator(rend), old = env;
     env = pmrem.fromCubemap(rt.texture);
     pmrem.dispose(); rt.dispose();
@@ -153,13 +154,13 @@ export async function buildHall(engine) {
   // ---- the view outside, and the light it sends in ----
   const scenery = createScenery(engine);
   let view = null;
-  async function setView(next, { fade = true, hide = [] } = {}) {
+  async function setView(next, { fade = true } = {}) {
     const fresh = await scenery.load(next.view);
     if (fade) await engine.fade(1, 220);
     const k = scenery.apply(next, fresh); view = { ...next };
     LIGHT.left.value.set(...k.inL); LIGHT.right.value.set(...k.inR); LIGHT.lamps.value = k.lamps;
     key.color.set(k.key[0]); key.intensity = k.key[1];
-    if (fade || env) bakeReflections(renderer, extra, hide);
+    if (fade || env) bakeReflections(renderer);
     if (fade) await engine.fade(0, 320);
     return view;
   }

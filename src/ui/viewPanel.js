@@ -19,7 +19,7 @@ export function createViewPanel(ctx) {
     if (busy || hall.view[k] === id) return;
     busy = true; mark(k, id);
     try {
-      const v = await hall.setView({ ...hall.view, [k]: id }, { hide: [ctx.tv.mesh, box, ...(ctx.walk ? [ctx.walk.back.mesh] : [])] });
+      const v = await hall.setView({ ...hall.view, [k]: id });
       ctx.sound.weather(v.weather);
       try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* private mode */ }
     } catch (e) { console.warn('view', e); ui.subtitles.show('pinbot', 'הנוף לא נטען. נסו שוב.', 2600); engine.fade(0, 200); }

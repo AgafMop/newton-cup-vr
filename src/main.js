@@ -76,7 +76,7 @@ async function boot() {
   ctx.tv = ctx.radar = createTv(ui, engine);      // one screen for everything
   await ctx.hall.setView(firstView(params), { fade: false });
   ctx.sound.weather(ctx.hall.view.weather);
-  ctx.hall.bakeReflections(engine.renderer, () => Object.values(ctx.lane.balls).map(b => b.mesh.material), [ctx.tv.mesh]);
+  ctx.hall.bakeReflections(engine.renderer, () => Object.values(ctx.lane.balls).map(b => b.mesh.material));
   ctx.R = R;
   ctx.sim = ctx.laneSim;                       // the controller keeps this sim (swappable per tournament card)
   ctx.throws = createThrowController(ctx);

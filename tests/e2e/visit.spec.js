@@ -13,7 +13,7 @@ const view = page => page.evaluate(() => window.__ctx.hall.view);
 
 test('visit: desktop, choose a view, walk to a window, a ball brings you back', async ({ page }) => {
   const errors = watch(page);
-  await page.goto(Q);
+  await page.goto(Q.replace('test', 'look&quality=quest'));      // ?test would play by itself
   await expect(page.locator('#enter')).toBeEnabled({ timeout: 60_000 });
   await expect(page.locator('#viewBtn')).toBeHidden();
   await page.click('#enter'); await page.waitForFunction(() => window.__ctx?.ready);
@@ -32,13 +32,21 @@ test('visit: desktop, choose a view, walk to a window, a ball brings you back', 
   await page.click('[data-walk="right"]'); await page.waitForFunction(() => window.__ctx.walk.away); await still(page);
   expect((await head(page))[0]).toBeCloseTo(5.7, 1);
   await page.screenshot({ path: `${SHOTS}/desktop-window.png` });
-  await page.evaluate(() => window.__ctx.throws.pick?.('heavy-small'));
-  if (await page.evaluate(() => window.__ctx.walk.away)) await page.keyboard.press('KeyH');
-  await page.waitForFunction(() => !window.__ctx.walk.away); await still(page);
-  expect(Math.abs((await head(page))[0])).toBeLessThan(0.1);
+  // a real click on the floor, then a real click on a ball
+  const clickAt = async (what) => {
+    const p = await page.evaluate(what => { const c = window.__ctx, T = c.engine.THREE, v = Array.isArray(what) ? new T.Vector3(...what) : c.lane.balls[what].mesh.getWorldPosition(new T.Vector3()); c.engine.camera.updateMatrixWorld(true); v.project(c.engine.camera); return [(v.x + 1) * innerWidth / 2, (1 - v.y) * innerHeight / 2]; }, what);
+    await page.mouse.move(p[0], p[1]); await page.waitForTimeout(250); await page.mouse.down(); await page.mouse.up();
+  };
+  await page.evaluate(() => window.__ctx.walk.go({ x: 0, z: 3.9, yaw: 0 })); await still(page);
+  await clickAt([-1.6, 0, 1.4]); await page.waitForFunction(() => window.__ctx.engine.headPosition().x < -1); await still(page);
+  let h = await head(page); expect(Math.hypot(h[0] + 1.6, h[2] - 1.4)).toBeLessThan(0.15);
+  await page.evaluate(() => window.__ctx.walk.go({ x: 0, z: 3, yaw: 0 })); await still(page);
+  await clickAt('heavy-big'); await page.waitForFunction(() => !window.__ctx.walk.away, null, { timeout: 5000 }); await still(page);
+  h = await head(page); expect(Math.abs(h[0])).toBeLessThan(0.1);
+  expect(await page.evaluate(() => window.__ctx.throws.holding)).toBe(false);
   const r = await page.evaluate(() => window.__ctx.throwPower(0.8, 'heavy-small', 0));
   expect(r.pinsDown.length).toBeGreaterThanOrEqual(6);
-  expect(await page.evaluate(() => window.__ctx.ui.textAudit)).toEqual([]);
+  expect(await page.evaluate(() => window.__ctx.ui.textAudit ?? [])).toEqual([]);
   expect(errors).toEqual([]);
 });
 
@@ -102,5 +110,32 @@ test('visit: headset, wrist tag opens the panel, the floor and the back button m
   await page.waitForFunction(() => !window.__ctx.walk.away); await still(page);
   h = await head(page); expect(Math.hypot(h[0], h[2] - 1)).toBeLessThan(0.1);
   expect(await page.evaluate(() => window.__ctx.ui.textAudit)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('visit: a player who wanders off in every stage is called back for the duel, and the game goes on', async ({ page }) => {
+  test.setTimeout(300_000);
+  const errors = watch(page);
+  await page.goto('/?test&solo&seed=7&view=sea&time=day&weather=clear');
+  await expect(page.locator('#enter')).toBeEnabled({ timeout: 60_000 });
+  await page.click('#enter'); await page.waitForFunction(() => window.__ctx?.ready);
+  await page.evaluate(() => {
+    const c = window.__ctx, log = window.__walked = { went: [], duelAway: 0, duelSeen: 0, called: 0 }; let last = null, streak = 0;
+    const say = c.ui.subtitles.show; c.ui.subtitles.show = (w, t, ...r) => { if (/חזרו/.test(t)) log.called++; return say(w, t, ...r); };
+    window.__wander = setInterval(() => {
+      const st = c.gameState; if (!st) return;
+      if (st.stage === 'lobby') c.session.act({ type: 'ready' });
+      const key = st.stage === 'duel' ? `duel:${st.duel.phase}:${st.duel.idx}` : st.stage;
+      if (st.stage === 'duel' && ['ready', 'rolling'].includes(st.duel.phase) && (st.duel.pairs[st.duel.idx] || []).includes(c.session.me)) { log.duelSeen++; streak = c.walk.away && !c.walk.moving ? streak + 1 : 0; log.duelAway = Math.max(log.duelAway, streak); return; }
+      if (key !== last && !c.walk.moving) { last = key; log.went.push(key); c.walk.to('right'); }
+    }, 60);
+  });
+  await page.waitForFunction(() => window.__gameDone, null, { timeout: 270_000 });
+  const w = await page.evaluate(() => { clearInterval(window.__wander); return window.__walked; });
+  console.log(JSON.stringify(w));
+  for (const s of ['warmup', 'lab1', 'lab2', 'lab3', 'tournament', 'summary']) expect(w.went).toContain(s);
+  expect(w.went.some(k => k.startsWith('duel:pick'))).toBe(true);
+  expect(w.duelSeen).toBeGreaterThan(0); expect(w.duelAway).toBeLessThanOrEqual(2);      // at most the frame between two steps
+  expect(w.called).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });

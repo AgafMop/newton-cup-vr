@@ -43,10 +43,17 @@ void main() {
   vec3 d = normalize(vDir);
   float az = atan(d.x, -d.z), el = asin(clamp(d.y, -1.0, 1.0));          // 0 = the pins, + = right
   float deg = degrees(el), up = max(d.y, 0.0);
-  // ---- sky ----
   float s = dot(d, sunDir), near = max(s, 0.0);
-  vec3 sky = mix(low, top, pow(smoothstep(-0.02, 0.62, up), 0.62));
   vec3 warm = sun * glow * (pow(near, 6.0) * 0.55 + pow(near, 60.0) * 0.9) * (1.0 - smoothstep(0.0, 0.75, up) * 0.6);
+  // ---- land ----
+  float turn = sunU + (az - ${(SUN_AZ * Math.PI / 180).toFixed(5)}) / 6.2831853, u = fract(turn);        // turn has no jump, so no seam in the mip levels
+  float v = pow(clamp((34.0 - deg) / 84.0, 0.0, 1.0), 0.6666667);
+  vec4 t = texture2D(map, vec2(turn, 1.0 - v));
+  float isLand = deg > 33.6 ? 0.0 : smoothstep(0.32, 0.78, t.a);
+  // ---- sky ---- (only where it shows; explicit mip levels, because this is inside a branch)
+  vec3 sky = vec3(0.0);
+  if (isLand < 0.995) {
+  sky = mix(low, top, pow(smoothstep(-0.02, 0.62, up), 0.62));
   sky += warm;
   if (stars > 0.01) {
     vec3 q = d * 70.0, c = floor(q); float r = h21(c.xy + c.z * 17.3);
@@ -55,20 +62,16 @@ void main() {
     sky += vec3(0.85, 0.92, 1.0) * st * stars * smoothstep(0.02, 0.2, up) * 1.3;
   }
   float face = smoothstep(0.99955, 0.99968, s);
-  float pits = mix(1.0, 0.62 + 0.6 * texture2D(noiseMap, vec2(az, el) * 2.6).r, moon);
+  float pits = mix(1.0, 0.62 + 0.6 * textureLod(noiseMap, vec2(az, el) * 2.6, 0.0).r, moon);
   sky += sun * disc * mix(smoothstep(0.9993, 0.99975, s), face * pits, moon);
   // clouds: two reads of the noise on a flat ceiling
-  vec2 cp = d.xz / (up + 0.13);
-  float n = texture2D(noiseMap, cp * 0.055 + time * vec2(0.0007, 0.0003)).r * 0.68 + texture2D(noiseMap, cp * 0.21 - time * vec2(0.0009, 0.0)).r * 0.32;
+  vec2 cp = d.xz / (up + 0.13); float lod = clamp(1.5 - up * 6.0, 0.0, 1.5);
+  float n = textureLod(noiseMap, cp * 0.055 + time * vec2(0.0007, 0.0003), 0.0).r * 0.68 + textureLod(noiseMap, cp * 0.21 - time * vec2(0.0009, 0.0), lod).r * 0.32;
   float body = smoothstep(1.0 - cover, 1.22 - cover * 0.95, n * 1.05 + 0.16);
-  float edge = texture2D(noiseMap, cp * 0.055 + sunDir.xz * 0.03).r;
+  float edge = textureLod(noiseMap, cp * 0.055 + sunDir.xz * 0.03, 0.0).r;
   vec3 cloud = mix(lit, shade, smoothstep(0.35, 0.95, body * 0.7 + (edge - 0.3) * 0.6)) + warm * 0.55;
   sky = mix(sky, cloud, body * smoothstep(-0.01, 0.16, up) * 0.9);
-  // ---- land ----
-  float u = fract(sunU + (az - ${(SUN_AZ * Math.PI / 180).toFixed(5)}) / 6.2831853);
-  float v = pow(clamp((34.0 - deg) / 84.0, 0.0, 1.0), 0.6666667);
-  vec4 t = texture2D(map, vec2(u, 1.0 - v));
-  float isLand = deg > 33.6 ? 0.0 : smoothstep(0.32, 0.78, t.a);
+  }
   float l = dot(t.rgb, vec3(0.3, 0.55, 0.15));
   vec3 ground = mix(t.rgb, vec3(l), rain * 0.35);
   ground = mix(ground, vec3(0.30 + l * 0.75), snow * 0.62 * smoothstep(9.0, -4.0, deg));

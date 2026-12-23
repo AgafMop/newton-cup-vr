@@ -45,8 +45,11 @@ export function createWalk(ctx) {
     },
   });
 
+  /** My duel is about to start or running: I must be at the line. Asked every frame, so a step in progress cannot miss it. */
+  const duelCalls = () => { const st = ctx.gameState, d = st?.stage === 'duel' && st.duel; return !!d && ['ready', 'rolling'].includes(d.phase) && (d.pairs[d.idx] || []).includes(ctx.session?.me); };
   let latch = false;
   engine.onFrame(() => {
+    if (away && !moving && duelCalls()) home();
     const p = !moving && !ctx.throws.holding && input.pointOn(floor);
     ring.visible = !!p && walkable(p.x, p.z) && (away || !atHome(p.x, p.z));
     if (ring.visible) { ring.position.x = p.x; ring.position.z = p.z; }
@@ -62,10 +65,9 @@ export function createWalk(ctx) {
 
   /** Called with every new game state: something needs the player at the line. */
   function game(st, me) {
-    if (!away) return;
+    if (!away || duelCalls()) return;
     const cur = st[st.stage];
-    if (st.stage === 'duel' && ['ready', 'rolling'].includes(cur?.phase) && (cur.pairs[cur.idx] || []).includes(me)) { home(); return; }
-    const mine = cur?.turn === me && ['bet', 'measure'].includes(cur?.phase), key = mine ? `turn:${st.stage}` : `${st.stage}:${cur?.phase}`;
+    const mine = cur?.turn === me && ['bet', 'measure'].includes(cur?.phase), key = mine ? `turn:${st.stage}` : cur && 'turn' in cur ? st.stage : `${st.stage}:${cur?.phase}`;     // other people's turns are not news
     if (told === null) { told = key; if (!mine) return; }
     else if (key === told) return;
     told = key;
