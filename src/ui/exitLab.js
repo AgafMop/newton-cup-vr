@@ -94,8 +94,8 @@ export function createExitLab(ctx, { note = '' } = {}) {
     const on = input.pointers.filter(p => p.source);
     const left = on.find(p => p.handedness === 'left');
     tag.mesh.visible = on.length > 0 && !box.visible;
-    if (left && on.length > 1) {                  // on the wrist, behind the watch
-      if (tag.mesh.parent !== left.grip) { left.grip.add(tag.mesh); tag.mesh.position.set(0, 0.03, 0.125); tag.mesh.rotation.set(-Math.PI / 2.4, 0, 0); }
+    if (left && on.length > 1) {                  // on the wrist, just behind the watch and in its plane: from no angle does it cover it
+      if (tag.mesh.parent !== left.grip) { left.grip.add(tag.mesh); tag.mesh.position.set(0, 0.0104, 0.1336); tag.mesh.rotation.set(-Math.PI / 2.4, 0, 0); }
       return;
     }
     if (tag.mesh.parent !== engine.scene) { engine.scene.add(tag.mesh); forward(); }
