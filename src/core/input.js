@@ -11,6 +11,7 @@ export function createInput(engine) {
   const ray = new THREE.Raycaster();
   ray.far = 12;
   let enabled = true, modal = false, lastPoint = null;
+  const selected = new Set();         // told about every real selection (the hint clock, stages/hud.js)
   const tip = new THREE.Vector3(), center = new THREE.Vector3();
 
   // ---- registration & hover highlight ----
@@ -137,6 +138,7 @@ export function createInput(engine) {
     const h = handlers.get(obj);
     if (!h || h.enabled === false) return;
     if (pointer) lastPoint = pointer.hit;
+    selected.forEach(f => f(obj));
     h.onSelect?.(obj, pointer);
   }
   function grab(p, obj, holder = p.ctrl) {
@@ -231,6 +233,7 @@ export function createInput(engine) {
       targets.splice(targets.indexOf(obj), 1);
       for (const p of [...pointers, mouse]) if (p.hover === obj) p.hover = null;
     },
+    onSelected(f) { selected.add(f); return () => selected.delete(f); },
     setEnabled(v) { enabled = v; if (!v) pointers.forEach(resetPointer); },
     /** The exit question is up: nothing else can be clicked. */
     setModal(v) { modal = v; if (v) pointers.forEach(resetPointer); },

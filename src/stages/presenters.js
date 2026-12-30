@@ -8,6 +8,7 @@ import { CARDS } from '../game/stages/tournament.js';
 import { BALLS } from '../game/model.js';
 import { createChannels } from '../world/channels.js';
 import { labShot } from '../play/labShot.js';
+import { askMood } from '../ui/smileysLab.js';
 
 const SURF_NAME = { ice: 'קרח', oil: 'שמן', dry: 'עץ יבש', carpet: 'שטיח' };
 const BALL_NAME = Object.fromEntries(BALLS.map(b => [b.id, `${b.label} · ${b.mass} ק״ג`]));
@@ -369,9 +370,20 @@ function duel(ctx, session) {
 // ---------------------------------------------------------------- summary
 function summary(ctx, session) {
   const s = slot();
+  let mood = 0, last = null;                 // 0 not asked, 1 the smileys are up, 2 answered
+  const undo = []; const scope = { add: f => { undo.push(f); return f; }, guard: p => p };
   return {
     update(st) {
+      last = st;
       const me = session.me, p = session.mine;
+      if (st.summary?.answers?.[me] && mood < 2) {      // how was it? five bowling balls, asked before the score
+        if (mood === 0) {
+          mood = 1; s.set('mood');
+          // first the points for the sentence go by, then the smileys
+          new Promise(r => setTimeout(r, ctx.auto ? 0 : 2800)).then(() => last && askMood(ctx, 'ball', { scope, sound: k => (k === 'pick' ? ctx.sound?.strike?.() : ctx.sound?.click?.()) })).catch(console.error).then(() => { mood = 2; if (last) this.update(last); });
+        }
+        return;
+      }
       if (st.summary?.answers?.[me]) {
         const throws = [...(st.warmup?.throws || []), ...(st.tournament?.throws || [])].filter(t => t.by === me);
         const best = Math.max(0, ...throws.map(t => t.release || 0));
@@ -395,7 +407,7 @@ function summary(ctx, session) {
         onSubmit: ([law1, law2, law3, s1, s2]) => session.act({ type: 'sentence', parts: { law1, law2, law3 }, kinds: { s1, s2 } }),
       }, ['nothing-needed', 'lighter-faster', 'same-force', 'saw', 'inferred']));
     },
-    dispose() { s.dispose(); },
+    dispose() { last = null; undo.forEach(f => f()); s.dispose(); },
   };
 }
 

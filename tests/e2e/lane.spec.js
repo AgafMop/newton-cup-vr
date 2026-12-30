@@ -1,5 +1,7 @@
 // Browser tests (desktop mode, software WebGL). Run in SMALL GROUPS:  npx playwright test -g "boots"
 import { test, expect } from '@playwright/test';
+// the class dashboard's script lives on another site: tests never depend on it
+test.beforeEach(({ page }) => page.route('**/connect/lab-connect.js', r => r.fulfill({ contentType: 'text/javascript', body: '' })));
 
 const SHOTS = 'test-results/shots';
 
@@ -68,7 +70,7 @@ test('look: the hall on the PC tier, the rack, and a throw in flight', async ({ 
 
 // ---- two players on one lane (the lane server on :3998 is started by playwright.config.js) ----
 async function player(browser, query) {
-  const context = await browser.newContext();
+  const context = await browser.newContext(); await context.route('**/connect/lab-connect.js', r => r.fulfill({ contentType: 'text/javascript', body: '' }));
   const page = await context.newPage();
   const errors = await boot(page, query);
   await page.waitForFunction(() => window.__ctx.netMode !== undefined);
@@ -152,7 +154,7 @@ test('teacher: the teacher screen moves a lane to the next stage and shows "eyes
   test.setTimeout(300_000);
   // Use a dedicated lane and no autoplay: otherwise the student presses Ready
   // while the teacher page loads, and Next skips straight past warm-up.
-  const context = await browser.newContext();
+  const context = await browser.newContext(); await context.route('**/connect/lab-connect.js', r => r.fulfill({ contentType: 'text/javascript', body: '' }));
   const S = { context, page: await context.newPage(), errors: [] };
   S.page.on('pageerror', e => S.errors.push(String(e)));
   S.page.on('console', m => { if (m.type() === 'error') S.errors.push(m.text()); });

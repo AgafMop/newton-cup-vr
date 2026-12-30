@@ -1,5 +1,6 @@
 // Feeds the TV over the lane (the task now, the scores), points toasts, and the teacher's "eyes on me" curtain.
 import { taskCard } from '../game/taskCards.js';
+import { waitingFor, HINTS, HINT_AFTER } from '../game/idleHint.js';
 
 export function createHud(ctx, session) {
   const { ui, engine } = ctx;
@@ -23,6 +24,20 @@ export function createHud(ctx, session) {
   }
   const show = () => ctx.tv.game(state, session.me, task());
   engine.onFrame(() => { if (mode() !== controls) { controls = mode(); show(); } });
+
+  // a minute in which the lane waits for this player and nothing is pressed: a hint (twice at most per question)
+  const limit = Number(ctx.params.get('idle')) || HINT_AFTER;
+  let need = null, idle = 0, given = 0, lastT = performance.now();
+  ctx.hintLog = [];
+  ctx.input.onSelected?.(() => { idle = 0; });
+  engine.onFrame(() => {
+    const now = performance.now(), dt = Math.min(1000, now - lastT) / 1000; lastT = now;
+    const w = waitingFor(state, session.me);
+    if (w !== need) { need = w; idle = 0; given = 0; return; }
+    if (!w || given >= 2 || document.hidden || ctx.input.modal || (idle += dt) < limit) return;
+    idle = 0; given++; ctx.hintLog.push(w);
+    ui.subtitles.show('pinbot', `רמז: ${HINTS[w]}`, 11000);
+  });
 
   // the teacher's curtain: in front of the eyes, everything else dimmed
   const curtain = ui.panel({

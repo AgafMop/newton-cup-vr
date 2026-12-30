@@ -43,6 +43,8 @@ const ctx = { engine, input, ui, sound, params, auto: AUTO, ready: false, starte
 if (TEST || params.has('look')) window.__ctx = ctx;   // ?look: hooks for art screenshots, PC tier stays on
 
 const $ = id => document.getElementById(id);
+/** The first name given on the dashboard's sign-in card (shared by all the labs on this device). */
+const signedName = () => { try { return JSON.parse(localStorage.getItem('stemvr.student'))?.name; } catch { return null; } };
 
 // bowling gloves in the headset, one per controller, on the side the controller says it is
 function addHands() {
@@ -60,7 +62,7 @@ function addHands() {
 async function boot() {
   // connect first, so the handshake isn't starved by the heavy scene build
   const laneNo = Math.min(8, Math.max(1, Number(params.get('lane')) || 1));
-  const name = (params.get('name') || `${NAMES[Math.floor(Math.random() * NAMES.length)]} ${10 + Math.floor(Math.random() * 90)}`).slice(0, 20);
+  const name = (params.get('name') || signedName() || `${NAMES[Math.floor(Math.random() * NAMES.length)]} ${10 + Math.floor(Math.random() * 90)}`).slice(0, 20);
   const color = COLORS[Math.floor(Math.random() * COLORS.length)];
   let lateNet = null, pendingLate = null;
   const netT0 = performance.now();
@@ -157,6 +159,7 @@ async function start(vr) {
   // the game: online (the server's lane game) or solo (the same game here, with two bots)
   if (!params.has('free')) {
     ctx.session = createSession(ctx, { net: ctx.net || null, name: ctx.player.name, color: ctx.player.color, seed: Number(params.get('seed')) || (Date.now() % 100000) });
+    window.labGame = ctx.session;    // read (never changed) by the live class dashboard
     ctx.duel = createDuelPlay(ctx, ctx.session);
     ctx.hud = createHud(ctx, ctx.session);
     ctx.stages = createStages(ctx, ctx.session);
